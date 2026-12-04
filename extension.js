@@ -1460,6 +1460,13 @@ async function deviceApiLevel(serial) {
   return 0;
 }
 
+/**
+ * 设备端拒绝安装的两类常见原因。
+ * 版本回退可以加 -d 直接降级安装并保留数据；签名冲突只能卸载重装，两者不能混在一起提示。
+ */
+const INSTALL_DOWNGRADE_PATTERN = /INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE/i;
+const INSTALL_SIGNATURE_PATTERN = /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/i;
+
 /** 执行一次 adb install，附带耗时，便于对比增量安装效果。 */
 async function runInstall(adb, serial, apk, extraArgs) {
   const args = ['-s', serial, 'install', '-r', '-t'].concat(extraArgs || []).concat([apk]);
@@ -1531,15 +1538,33 @@ async function installApk(device) {
     return true;
   }
 
-  if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match|INSTALL_FAILED_VERSION_DOWNGRADE/i.test(result.text)) {
+  // 设备上已装版本的 versionCode 更高时系统会拒绝安装（INSTALL_FAILED_VERSION_DOWNGRADE）。
+  // 开发场景里切回旧分支、对比历史包都会遇到版本回退，加 -d 即可降级安装且保留应用数据，
+  // 不必走卸载重装丢数据。
+  if (INSTALL_DOWNGRADE_PATTERN.test(result.text)) {
+    output.appendLine('  设备上已装版本更高，使用 -d 允许降级重试（保留应用数据）');
+    result = await runInstall(adb, device.serial, apk, ['-d']);
+    if (result.ok) {
+      operations.note('已降级安装：设备上原版本更高，应用数据保留');
+      return true;
+    }
+  }
+
+  if (INSTALL_SIGNATURE_PATTERN.test(result.text)) {
     const declared = resolvePackage();
     const pkg = declared ? await devicePackageFor(adb, device.serial, declared) : '';
+    if (!pkg) {
+      output.appendLine('❌ 安装被拒绝（签名不一致），但未识别到设备上的包名，无法卸载重装。');
+      output.appendLine('   可在扩展设置 androidRunner.applicationId 中指定包名后重试。');
+      vscode.window.showErrorMessage('安装被拒绝（签名不一致），且未识别到包名。请在扩展设置中指定 applicationId。');
+      return false;
+    }
     const choice = await vscode.window.showWarningMessage(
-      '安装被拒绝（签名不一致或版本回退）。是否卸载后重装？设备上的应用数据会被清空。',
+      '安装被拒绝：APK 签名与设备上已安装的应用不一致。是否卸载后重装？设备上的应用数据会被清空。',
       '卸载并重装',
       '取消'
     );
-    if (choice !== '卸载并重装' || !pkg) {
+    if (choice !== '卸载并重装') {
       return false;
     }
     output.appendLine(`▶ adb -s ${device.serial} uninstall ${pkg}`);

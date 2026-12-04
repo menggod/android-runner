@@ -56,6 +56,14 @@ class OperationTracker {
       this.changed();
     }
   }
+
+  /** 给当前任务补一条结果说明（如降级安装），随 state 推给面板展示。 */
+  note(text) {
+    if (this.state && text) {
+      this.state.note = text;
+      this.changed();
+    }
+  }
 }
 
 module.exports = { OperationTracker };

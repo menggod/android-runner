@@ -227,7 +227,14 @@ function host(t, options = {}) {
       else if(args.includes('sys.boot_completed')) text='1';
       else if(args.includes('ro.product.model')) text='Test Phone';
       else if(args.includes('ro.build.version.release')) text='15';
-      else if(args.includes('install')) {text=options.installFails?'Failure [INSTALL_FAILED_TEST]':'Success';if(options.installFails)error=Error('install failed');}
+      else if(args.includes('install')) {
+        const downgrade = !!options.downgradeFirst && !args.includes('-d');
+        const fails = !!options.installFails || downgrade;
+        text = downgrade
+          ? 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update version code 99 is older than current 100]'
+          : options.installFails ? 'Failure [INSTALL_FAILED_TEST]' : 'Success';
+        if(fails) error=Error('install failed');
+      }
       else if(args.includes('resolve-activity')) text='work.notto.debug/.MainActivity';
       else if(args.includes('start')) text=options.launchFails?'Error: Activity not found':'Starting: Intent';
       else if(args.includes('monkey')) {text='No activities found to run, monkey aborted.';error=Error('no launcher');}
@@ -324,6 +331,19 @@ test('installation and launch failures remain attributed to their own stages',as
   const launch=host(t,{launchFails:true});
   await launch.api.commandRun();
   assert.equal(launch.api.operations.state.steps[2].status,'failed');
+});
+
+test('version downgrade retries with -d and keeps app data instead of uninstalling',async(t)=>{
+  const h=host(t,{downgradeFirst:true});
+  await h.api.commandRun();
+  assert.equal(h.api.operations.state.status,'success');
+  const installs=h.calls.filter(c=>c.args.includes('install'));
+  assert.equal(installs.length,2);
+  assert.ok(!installs[0].args.includes('-d'));
+  assert.ok(installs[1].args.includes('-d'));
+  assert(!h.calls.some(c=>c.args.includes('uninstall')));
+  // 面板状态区要能说明这次是降级安装，而不是看起来和普通安装一样
+  assert.match(h.api.operations.state.note,/降级安装/);
 });
 
 test('nonzero Gradle exit cannot become success from a success-looking log line',async(t)=>{

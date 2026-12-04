@@ -3,7 +3,7 @@
   "author": "menggod",
   "displayName": "Android Device Runner",
   "description": "在 VSCode 内一键检查设备、自动探测编译环境、编译、安装、启动 Android App 并投屏操作，替代切到 Android Studio 点运行",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "publisher": "notto-work",
   "engines": {
     "vscode": "^1.70.0"
