@@ -1,4 +1,5 @@
 'use strict';
+const i18n = require('./i18n');
 
 /** Track actual command boundaries; no estimated percentages or simulated stages. */
 class OperationTracker {
@@ -13,7 +14,7 @@ class OperationTracker {
   changed() { this.onChange(); }
 
   async run(kind, steps, body, context = {}) {
-    if (this.busy) throw new Error('已有任务正在进行，请等待完成。');
+    if (this.busy) throw new Error(i18n.t('taskBusy'));
     this.state = Object.assign({}, context, {
       kind, status: 'running', startedAt: this.now(), endedAt: null,
       steps: steps.map(([key, label]) => ({ key, label, status: 'pending' }))
@@ -35,7 +36,7 @@ class OperationTracker {
 
   async step(key, task) {
     const step = this.state.steps.find((item) => item.key === key);
-    if (!step || this.state.status !== 'running') throw new Error('无效的运行阶段');
+    if (!step || this.state.status !== 'running') throw new Error(i18n.t('invalidStage'));
     step.status = 'running';
     step.startedAt = this.now();
     this.changed();

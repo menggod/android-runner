@@ -10,6 +10,7 @@
  */
 
 const vscode = require('vscode');
+const i18n = require('./i18n');
 const cp = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -120,7 +121,7 @@ function isBusy() { return operations.busy || building || configuring || !!avdSt
 
 async function withOperation(kind, steps, body) {
   if (isBusy()) {
-    vscode.window.showWarningMessage('已有任务正在进行，请等待完成。');
+    vscode.window.showWarningMessage(i18n.t('taskBusy'));
     return;
   }
   const root = projectRoot();
@@ -144,19 +145,19 @@ function attachOperationDevice(device, operation) {
 }
 
 async function updateBuildConfiguration(msg) {
-  if (isBusy()) throw new Error('任务进行中，暂时不能切换构建配置。');
-  if (!projectRoot()) throw new Error('请先打开 Android 工程。');
+  if (isBusy()) throw new Error(i18n.t('configLockedBusy'));
+  if (!projectRoot()) throw new Error(i18n.t('openProjectErr'));
   const info = buildConfiguration();
-  if (info.locked) throw new Error('当前使用固定配置，请先在扩展设置中调整。');
+  if (info.locked) throw new Error(i18n.t('lockedConfigErr'));
   let value = msg.value;
   if (msg.field === 'flavor') {
     // 渠道名允许自由输入（含留空＝自动），但不能带出 shell / Gradle 无法识别的字符
     const text = typeof value === 'string' ? value.trim() : '';
-    if (text && !/^[\w.-]+$/.test(text)) throw new Error('渠道名只能包含字母、数字、下划线、点和短横线。');
+    if (text && !/^[\w.-]+$/.test(text)) throw new Error(i18n.t('invalidFlavor'));
     value = text;
   } else {
     const options = msg.field === 'module' ? info.modules : msg.field === 'buildVariant' ? info.variants : [];
-    if (typeof msg.value !== 'string' || !options.includes(msg.value)) throw new Error('无效的构建配置。');
+    if (typeof msg.value !== 'string' || !options.includes(msg.value)) throw new Error(i18n.t('invalidConfig'));
   }
   configuring = true;
   try {
@@ -173,7 +174,7 @@ function buildConfiguration() {
   const module = (c.get('module') || 'app').trim().replace(/^:/, '');
   const variant = (c.get('buildVariant') || 'debug').trim();
   const flavor = flavorState();
-  const overrides = [['gradleTask', '任务'], ['apkPath', 'APK'], ['applicationId', '包名']].filter(([key]) => (c.get(key) || '').trim()).map(([, label]) => label);
+  const overrides = [['gradleTask', i18n.t('overrideTask')], ['apkPath', 'APK'], ['applicationId', i18n.t('overridePackage')]].filter(([key]) => (c.get(key) || '').trim()).map(([, label]) => label);
   return {
     module,
     variant,
@@ -444,24 +445,24 @@ function resolveGradleJvmValue(value) {
 function detectJavaHomeDetail() {
   const configured = (cfg().get('javaHome') || '').trim();
   if (configured && fs.existsSync(configured)) {
-    return { home: configured, source: '设置项 androidRunner.javaHome' };
+    return { home: configured, source: i18n.t('srcSettingJavaHome') };
   }
   const jvmValue = readGradleJvmFromIdea();
   const fromIdea = resolveGradleJvmValue(jvmValue);
   if (fromIdea) {
-    return { home: fromIdea, source: `.idea/gradle.xml 中的 gradleJvm="${jvmValue}"` };
+    return { home: fromIdea, source: i18n.t('srcIdeaGradleJvm', jvmValue) };
   }
   const envHome = process.env.JAVA_HOME;
   if (envHome && fs.existsSync(envHome)) {
-    return { home: envHome, source: '环境变量 JAVA_HOME' };
+    return { home: envHome, source: i18n.t('srcEnvJavaHome') };
   }
   if (process.platform === 'darwin') {
     const out = execFileSyncSafe('/usr/libexec/java_home', []);
     if (out && fs.existsSync(out)) {
-      return { home: out, source: '系统默认 JDK（/usr/libexec/java_home）' };
+      return { home: out, source: i18n.t('srcSystemJavaHome') };
     }
   }
-  return { home: null, source: '未找到' };
+  return { home: null, source: i18n.t('notFound') };
 }
 
 function detectJavaHome() {
@@ -521,9 +522,9 @@ function ensureGradlewExecutable() {
   } catch (e) {
     try {
       fs.chmodSync(file, 0o755);
-      output.appendLine(`已补上执行权限：${file}`);
+      output.appendLine(i18n.t('chmodOk', file));
     } catch (e2) {
-      output.appendLine(`无法为 gradlew 添加执行权限：${e2.message}`);
+      output.appendLine(i18n.t('chmodFail', e2.message));
     }
   }
 }
@@ -546,11 +547,11 @@ function ensureLocalProperties() {
     return;
   }
   try {
-    const content = `## 由 Android Runner 自动生成，用于本机构建\nsdk.dir=${sdk.replace(/\\/g, '\\\\')}\n`;
+    const content = `${i18n.t('localPropsHeader')}\nsdk.dir=${sdk.replace(/\\/g, '\\\\')}\n`;
     fs.writeFileSync(lp, content, 'utf8');
-    output.appendLine(`已自动生成 local.properties（sdk.dir=${sdk}）`);
+    output.appendLine(i18n.t('localPropsCreated', sdk));
   } catch (e) {
-    output.appendLine(`自动生成 local.properties 失败：${e.message}`);
+    output.appendLine(i18n.t('localPropsFail', e.message));
   }
 }
 
@@ -562,7 +563,7 @@ async function listDevices() {
   const adb = detectAdb();
   const r = await execFileP(adb, ['devices', '-l'], { timeout: 10000 });
   if (!r.ok) {
-    return { error: r.message || r.stderr || 'adb 执行失败', devices: [] };
+    return { error: r.message || r.stderr || i18n.t('adbFailed'), devices: [] };
   }
   const devices = [];
   const lines = r.stdout.split(/\r?\n/).slice(1);
@@ -658,7 +659,7 @@ async function describeDevice(dev) {
 async function startAvd(name) {
   const emu = emulatorPath();
   if (!emu || !name) {
-    vscode.window.showErrorMessage('未找到指定的 AVD，请刷新设备与环境。');
+    vscode.window.showErrorMessage(i18n.t('avdNotFound'));
     return null;
   }
   if (avdStartup) return null;
@@ -678,7 +679,7 @@ async function startAvd(name) {
   avdStartup = { name, startedAt: Date.now(), phase: 'starting' };
   publishRuntime();
   try {
-    if (!(await getAvds(false)).includes(name)) throw new Error('指定的 AVD 已不存在，请刷新后重试。');
+    if (!(await getAvds(false)).includes(name)) throw new Error(i18n.t('avdGone'));
     const existing = await findTarget((await listDevices()).devices);
     if (!existing) {
       output.appendLine(`▶ ${emu} -avd ${name}`);
@@ -687,7 +688,7 @@ async function startAvd(name) {
       proc.unref();
     }
     return await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `启动模拟器 ${name}`, cancellable: true },
+      { location: vscode.ProgressLocation.Notification, title: i18n.t('startEmulatorTitle', name), cancellable: true },
       async (progress, token) => {
         const deadline = Date.now() + 180000;
         while (Date.now() < deadline) {
@@ -703,12 +704,12 @@ async function startAvd(name) {
               return target;
             }
           }
-          const message = target ? '设备已上线，等待 Android 启动完成…' : '等待目标模拟器上线…';
+          const message = target ? i18n.t('deviceOnlineWaitingBoot') : i18n.t('waitingEmulatorOnline');
           progress.report({ message });
           publishRuntime();
           await sleep(3000);
         }
-        vscode.window.showErrorMessage('模拟器 180 秒内未就绪，请检查 AVD 是否正常。');
+        vscode.window.showErrorMessage(i18n.t('emulatorTimeout'));
         return null;
       }
     );
@@ -722,18 +723,18 @@ function reportNoDevice(unavailable) {
   const unauthorized = unavailable.filter((d) => d.state === 'unauthorized');
   const offline = unavailable.filter((d) => d.state === 'offline');
   if (unauthorized.length) {
-    vscode.window.showErrorMessage('设备已连接但未授权：请在手机上点「允许 USB 调试」。');
+    vscode.window.showErrorMessage(i18n.t('unauthorizedErr'));
   } else if (offline.length) {
-    vscode.window.showErrorMessage('设备处于 offline 状态：请拔插 USB 或执行 adb kill-server 后重试。');
+    vscode.window.showErrorMessage(i18n.t('offlineErr'));
   } else {
-    vscode.window.showErrorMessage('没有检测到设备：请检查 USB 线、开发者选项与 USB 调试开关。');
+    vscode.window.showErrorMessage(i18n.t('noDeviceErr'));
   }
 }
 
 async function chooseDevice(interactive) {
   const { devices, error } = await listDevices();
   if (error) {
-    vscode.window.showErrorMessage(`adb 执行失败：${error}`);
+    vscode.window.showErrorMessage(i18n.t('adbFailedWith', error));
     return null;
   }
   const ready = devices.filter((d) => d.state === 'device');
@@ -748,7 +749,7 @@ async function chooseDevice(interactive) {
       return remembered;
     }
     if (preferred) {
-      vscode.window.showWarningMessage(`目标设备 ${preferred.model} 已断开，请重新连接或在面板中选择另一台设备。`);
+      vscode.window.showWarningMessage(i18n.t('targetGone', preferred.model));
       return null;
     }
     if (ready.length === 0) {
@@ -762,8 +763,8 @@ async function chooseDevice(interactive) {
         return null;
       }
       const avd = await vscode.window.showQuickPick(
-        avds.map((name) => ({ label: name, description: '启动模拟器' })),
-        { placeHolder: '没有连接真机，选择一个模拟器启动' }
+        avds.map((name) => ({ label: name, description: i18n.t('startEmulator') })),
+        { placeHolder: i18n.t('pickEmulatorHint') }
       );
       return avd ? startAvd(avd.label) : null;
     }
@@ -772,12 +773,12 @@ async function chooseDevice(interactive) {
   // 交互（或首次多设备）：完整列表，对标 Android Studio 的设备下拉
   const items = [];
   if (ready.length) {
-    items.push({ label: '已连接设备', kind: vscode.QuickPickItemKind.Separator });
+    items.push({ label: i18n.t('sectionConnected'), kind: vscode.QuickPickItemKind.Separator });
     for (const d of ready) {
       const info = await describeDevice(d);
       items.push({
         label: `${d.serial === cache.serial ? '$(check) ' : ''}${d.serial}`,
-        description: [info.model, info.android ? `Android ${info.android}` : '', info.isEmulator ? '模拟器' : '真机']
+        description: [info.model, info.android ? `Android ${info.android}` : '', info.isEmulator ? i18n.t('emulator') : i18n.t('physical')]
           .filter(Boolean)
           .join(' · '),
         device: d
@@ -785,15 +786,15 @@ async function chooseDevice(interactive) {
     }
   }
   if (unavailable.length) {
-    items.push({ label: '不可用设备', kind: vscode.QuickPickItemKind.Separator });
+    items.push({ label: i18n.t('sectionUnavailable'), kind: vscode.QuickPickItemKind.Separator });
     for (const d of unavailable) {
       items.push({
         label: d.serial,
         description:
           d.state === 'unauthorized'
-            ? '未授权：请在手机上点「允许 USB 调试」'
+            ? i18n.t('unauthorizedShort')
             : d.state === 'offline'
-              ? '离线：拔插 USB 或执行 adb kill-server'
+              ? i18n.t('offlineShort')
               : d.state,
         unavailableDevice: d
       });
@@ -801,9 +802,9 @@ async function chooseDevice(interactive) {
   }
   const avds = await listAvds();
   if (avds.length) {
-    items.push({ label: '模拟器', kind: vscode.QuickPickItemKind.Separator });
+    items.push({ label: i18n.t('emulator'), kind: vscode.QuickPickItemKind.Separator });
     for (const name of avds) {
-      items.push({ label: `$(debug-start) ${name}`, description: '启动 AVD', avd: name });
+      items.push({ label: `$(debug-start) ${name}`, description: i18n.t('startAvd'), avd: name });
     }
   }
   if (!items.length) {
@@ -811,7 +812,7 @@ async function chooseDevice(interactive) {
     return null;
   }
 
-  const pick = await vscode.window.showQuickPick(items, { placeHolder: '选择目标设备，或启动一个模拟器' });
+  const pick = await vscode.window.showQuickPick(items, { placeHolder: i18n.t('pickDeviceHint') });
   if (!pick) {
     return null;
   }
@@ -861,8 +862,8 @@ function applyStatusBar(s) {
     return;
   }
   if (s.error) {
-    statusItem.text = '$(warning) adb 异常';
-    statusItem.tooltip = `无法执行 adb：${s.error}\n点击打开设备列表`;
+    statusItem.text = i18n.t('statusAdbError');
+    statusItem.tooltip = i18n.t('statusAdbTooltip', s.error);
     statusItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     statusItem.command = 'androidRunner.showPanel';
     statusItem.show();
@@ -870,10 +871,10 @@ function applyStatusBar(s) {
   }
   if (!s.current) {
     const unauthorized = (s.devices || []).filter((d) => d.state === 'unauthorized');
-    statusItem.text = s.preferredDisconnected ? '$(debug-disconnect) 目标设备已断开' : '$(debug-disconnect) 未连接设备';
-    statusItem.tooltip = s.preferredDisconnected ? `${s.preferredDevice.model} 已断开，重新连接后恢复选择；也可点击切换到其他设备。` : unauthorized.length
-      ? '设备未授权，请在手机上允许 USB 调试\n点击打开面板'
-      : '未检测到设备，点击打开面板 / 启动模拟器';
+    statusItem.text = s.preferredDisconnected ? i18n.t('statusTargetGone') : i18n.t('statusNotConnected');
+    statusItem.tooltip = s.preferredDisconnected ? i18n.t('statusTargetGoneTip', s.preferredDevice.model) : unauthorized.length
+      ? i18n.t('statusUnauthTip')
+      : i18n.t('statusNoDeviceTip');
     statusItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     statusItem.command = 'androidRunner.showPanel';
     statusItem.show();
@@ -882,13 +883,13 @@ function applyStatusBar(s) {
   statusItem.text = `$(device-mobile) ${s.current.model || s.current.serial}`;
   statusItem.tooltip = [
     `Android Runner${VERSION ? ' v' + VERSION : ''}`,
-    `设备：${s.current.serial}${s.current.model ? ' · ' + s.current.model : ''}`,
-    `App：${s.packageName || '未知'} · ${s.current.appRunning ? '运行中' : '未运行'}`,
-    `SDK：${s.env.sdk || '未探测到'}`,
-    `JDK：${s.env.jdk || '未探测到'}`,
-    `任务：${s.env.task || '请先选择渠道'}`,
+    i18n.t('statusDevice', s.current.serial + (s.current.model ? ' · ' + s.current.model : '')),
+    i18n.t('statusApp', s.packageName || i18n.t('unknown'), s.current.appRunning ? i18n.t('appRunningShort') : i18n.t('appNotRunningShort')),
+    i18n.t('statusSdk', s.env.sdk || i18n.t('notDetected')),
+    i18n.t('statusJdk', s.env.jdk || i18n.t('notDetected')),
+    i18n.t('statusTask', s.env.task || i18n.t('chooseFlavorFirst')),
     '',
-    '点击打开左侧面板'
+    i18n.t('statusOpenPanelHint')
   ].join('\n');
   statusItem.backgroundColor = undefined;
   statusItem.command = 'androidRunner.showPanel';
@@ -995,7 +996,7 @@ async function getAvds(force) {
 async function pickReadyDevice() {
   const { devices, error } = await listDevices();
   if (error) {
-    vscode.window.showErrorMessage(`adb 执行失败：${error}`);
+    vscode.window.showErrorMessage(i18n.t('adbFailedWith', error));
     return null;
   }
   const ready = devices.filter((d) => d.state === 'device');
@@ -1005,7 +1006,7 @@ async function pickReadyDevice() {
   }
   const device = currentDevice(ready);
   if (!device) {
-    vscode.window.showWarningMessage('目标设备已断开，请在面板中选择设备。');
+    vscode.window.showWarningMessage(i18n.t('targetGonePickOne'));
     return null;
   }
   await rememberDevice(device);
@@ -1210,13 +1211,13 @@ async function cleanBuildOutputs(scope) {
   const buildDir = moduleBuildDir();
   const module = (cfg().get('module') || 'app').trim().replace(/^:/, '');
   if (!buildDir) {
-    throw new Error('未找到 Gradle 工程根目录或模块名，无法清理。');
+    throw new Error(i18n.t('cleanNoRoot'));
   }
   if (mode === 'gradle') {
     const task = `:${module}:clean`;
     const r = await runGradleProcess([task], null, null);
     if (!r.ok) {
-      throw new Error(`gradlew ${task} 执行失败，详见输出面板。`);
+      throw new Error(i18n.t('cleanFailed', task));
     }
     return { mode, task, removed: [], bytes: 0 };
   }
@@ -1239,14 +1240,14 @@ async function cleanBuildOutputs(scope) {
 
 async function commandCleanBuild() {
   if (!projectRoot()) {
-    vscode.window.showErrorMessage('当前工作区不是 Gradle 工程（未找到 gradlew）。');
+    vscode.window.showErrorMessage(i18n.t('notGradleProject'));
     return;
   }
-  return withOperation('cleanBuild', [['clean', '清理'], ['build', '编译']], async (step) => {
+  return withOperation('cleanBuild', [[ 'clean', i18n.t('stageClean')], ['build', i18n.t('stageBuild')]], async (step) => {
     const cleaned = await step('clean', async () => {
       const r = await cleanBuildOutputs();
-      const what = r.task || r.removed.join('、') || '无残留';
-      output.appendLine(`🧹 已清理构建缓存：${what}（释放 ${formatBytes(r.bytes)}）`);
+      const what = r.task || r.removed.join(', ') || i18n.t('noResidue');
+      output.appendLine(i18n.t('cleanDone', what, formatBytes(r.bytes)));
       return true;
     });
     if (!cleaned) {
@@ -1255,7 +1256,7 @@ async function commandCleanBuild() {
     const device = await peekDevice();
     const ok = await step('build', () => build(device));
     if (ok) {
-      vscode.window.showInformationMessage('已清理构建缓存并编译成功。');
+      vscode.window.showInformationMessage(i18n.t('cleanBuildOk'));
     }
     return ok;
   });
@@ -1319,7 +1320,7 @@ function runGradleProcess(args, device, token) {
 
     const sub = token
       ? token.onCancellationRequested(() => {
-          output.appendLine('\n⏹ 收到取消请求，正在终止编译…');
+          output.appendLine(i18n.t('cancelRequested'));
           killProcessTree(proc, 'SIGINT');
           const timer = setTimeout(() => { if (currentProc === proc) killProcessTree(proc, 'SIGKILL'); }, 8000);
           if (timer.unref) timer.unref();
@@ -1331,7 +1332,7 @@ function runGradleProcess(args, device, token) {
       if (sub) {
         sub.dispose();
       }
-      output.appendLine(`启动 Gradle 失败：${e.message}`);
+      output.appendLine(i18n.t('gradleStartFail', e.message));
       resolve({ ok: false, reason: 'spawn-error', cancelled: false });
     });
 
@@ -1341,7 +1342,7 @@ function runGradleProcess(args, device, token) {
         sub.dispose();
       }
       const cancelled = buildCancelled || !!(token && token.isCancellationRequested);
-      output.appendLine(`◀ Gradle 退出：code=${code} signal=${signal || '-'}`);
+      output.appendLine(i18n.t('gradleExit', code, signal || '-'));
       resolve({ ok: code === 0 && !cancelled, cancelled, log: gradleLogTail });
     });
   });
@@ -1371,10 +1372,10 @@ async function build(device) {
   const flavor = flavorState();
   if (flavor.source === 'multi-dimension') {
     output.appendLine('');
-    output.appendLine('⚠️ 检测到多维度渠道，组合名无法静态推断，按 assembleDebug 构建（会编译全部组合）。可在 androidRunner.flavor 指定一个渠道。');
+    output.appendLine(i18n.t('warnMultiDimFlavor'));
   } else if (flavor.source === 'auto-first') {
     output.appendLine('');
-    output.appendLine(`⚠️ 检测到多个渠道（${flavor.flavors.join(' / ')}），已默认使用「${flavor.name}」。可在面板「渠道」中切换。`);
+    output.appendLine(i18n.t('warnMultiFlavor', flavor.flavors.join(' / '), flavor.name));
   }
   const task = gradleTaskFor();
   const extra = cfg().get('extraGradleArgs') || [];
@@ -1393,29 +1394,29 @@ async function build(device) {
     return await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
-        title: `编译 ${task}`,
+        title: i18n.t('progressBuildTitle', task),
         cancellable: true
       },
       async (progress, token) => {
         output.show(true);
-        progress.report({ message: 'Gradle 构建中…' });
+        progress.report({ message: i18n.t('progressBuilding') });
         const r = await runGradleProcess(args, device, token);
         lastBuild = { ok: !!r.ok && !r.cancelled, cancelled: !!r.cancelled, at: Date.now(), task, configKey: configurationKey() };
         if (r.reason === 'no-wrapper') {
-          vscode.window.showErrorMessage('当前工作区没有找到 gradlew，请在 Gradle 工程根目录打开 VSCode。');
+          vscode.window.showErrorMessage(i18n.t('noGradlewErr'));
         } else if (r.cancelled) {
-          vscode.window.showWarningMessage('已取消编译。');
+          vscode.window.showWarningMessage(i18n.t('buildCancelled'));
         } else if (!r.ok) {
           if (looksLikeStaleArtifactError(r.log)) {
             output.appendLine('');
-            output.appendLine('💡 重复类/重复定义多数是增量构建缓存残留：AGP 的 Transform 输出目录不会清理旧产物，');
-            output.appendLine('   依赖版本变化后同一个类的两份历史 dex 会一起进入合并。可执行「Android: 清理缓存并重新编译」。');
+            output.appendLine(i18n.t('hintDuplicate1'));
+            output.appendLine(i18n.t('hintDuplicate2'));
             vscode.window
-              .showErrorMessage('编译失败：检测到重复类/重复定义，通常是构建缓存残留。', '清理缓存并重试', '查看输出')
+              .showErrorMessage(i18n.t('buildFailedDuplicate'), i18n.t('actionCleanRetry'), i18n.t('actionViewOutput'))
               .then((choice) => {
-                if (choice === '查看输出') {
+                if (choice === i18n.t('actionViewOutput')) {
                   output.show(true);
-                } else if (choice === '清理缓存并重试') {
+                } else if (choice === i18n.t('actionCleanRetry')) {
                   // 等 build() 的收尾（building/operation 复位）走完再起新任务
                   setTimeout(() => {
                     commandCleanBuild();
@@ -1424,8 +1425,8 @@ async function build(device) {
               });
           } else {
             vscode.window
-              .showErrorMessage('编译失败。', '查看输出')
-              .then((choice) => choice === '查看输出' && output.show(true));
+              .showErrorMessage(i18n.t('buildFailed'), i18n.t('actionViewOutput'))
+              .then((choice) => choice === i18n.t('actionViewOutput') && output.show(true));
           }
         }
         return r;
@@ -1477,7 +1478,7 @@ async function runInstall(adb, serial, apk, extraArgs) {
   const text = `${r.stdout || ''}${r.stderr || ''}`;
   output.append(text.endsWith('\n') ? text : `${text}\n`);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  output.appendLine(`  安装用时 ${seconds}s`);
+  output.appendLine(i18n.t('installTimed', seconds));
   return { ok: r.ok && /Success/i.test(text), text, seconds };
 }
 
@@ -1507,10 +1508,10 @@ async function installApk(device) {
   if (!apk || !fs.existsSync(apk)) {
     const flavor = flavorState().name;
     const detail = flavor
-      ? `渠道「${flavor}」的产物不存在，请先编译该渠道（任务 ${gradleTaskFor() || '未确定'}）。`
-      : '未定位到输出目录，请先编译。';
-    output.appendLine(`❌ 找不到 APK：${apk || detail}`);
-    vscode.window.showErrorMessage(`找不到 APK。${detail}`);
+      ? i18n.t('flavorArtifactMissing', flavor, gradleTaskFor() || '?')
+      : i18n.t('outputDirMissing');
+    output.appendLine(i18n.t('apkNotFound', apk || detail));
+    vscode.window.showErrorMessage(i18n.t('apkNotFoundMsg', detail));
     return false;
   }
   const stat = fs.statSync(apk);
@@ -1518,7 +1519,7 @@ async function installApk(device) {
 
   output.appendLine('');
   output.appendLine(
-    `导出 APK：${(stat.size / 1024 / 1024).toFixed(1)} MB，构建于 ${new Date(stat.mtimeMs).toLocaleString()}（${ageMin} 分钟前）`
+    i18n.t('apkExportInfo', (stat.size / 1024 / 1024).toFixed(1), new Date(stat.mtimeMs).toLocaleString(), ageMin)
   );
 
   const api = await deviceApiLevel(device.serial);
@@ -1528,7 +1529,7 @@ async function installApk(device) {
     // Android 11+ 支持增量安装：只传输 APK 中变化的块
     result = await runInstall(adb, device.serial, apk, ['--fastdeploy']);
     if (!result.ok) {
-      output.appendLine('  --fastdeploy 未成功（常见于签名变化或首次安装），回退到全量安装');
+      output.appendLine(i18n.t('fastdeployFallback'));
       result = await runInstall(adb, device.serial, apk, []);
     }
   } else {
@@ -1543,10 +1544,10 @@ async function installApk(device) {
   // 开发场景里切回旧分支、对比历史包都会遇到版本回退，加 -d 即可降级安装且保留应用数据，
   // 不必走卸载重装丢数据。
   if (INSTALL_DOWNGRADE_PATTERN.test(result.text)) {
-    output.appendLine('  设备上已装版本更高，使用 -d 允许降级重试（保留应用数据）');
+    output.appendLine(i18n.t('downgradeRetry'));
     result = await runInstall(adb, device.serial, apk, ['-d']);
     if (result.ok) {
-      operations.note('已降级安装：设备上原版本更高，应用数据保留');
+      operations.note(i18n.t('downgradeNote'));
       return true;
     }
   }
@@ -1555,17 +1556,17 @@ async function installApk(device) {
     const declared = resolvePackage();
     const pkg = declared ? await devicePackageFor(adb, device.serial, declared) : '';
     if (!pkg) {
-      output.appendLine('❌ 安装被拒绝（签名不一致），但未识别到设备上的包名，无法卸载重装。');
-      output.appendLine('   可在扩展设置 androidRunner.applicationId 中指定包名后重试。');
-      vscode.window.showErrorMessage('安装被拒绝（签名不一致），且未识别到包名。请在扩展设置中指定 applicationId。');
+      output.appendLine(i18n.t('signConflictNoPkg'));
+      output.appendLine(i18n.t('signConflictHint'));
+      vscode.window.showErrorMessage(i18n.t('signRejectedNoPkg'));
       return false;
     }
     const choice = await vscode.window.showWarningMessage(
-      '安装被拒绝：APK 签名与设备上已安装的应用不一致。是否卸载后重装？设备上的应用数据会被清空。',
-      '卸载并重装',
-      '取消'
+      i18n.t('signConflictConfirm'),
+      i18n.t('actionUninstallReinstall'),
+      i18n.t('actionCancel')
     );
-    if (choice !== '卸载并重装') {
+    if (choice !== i18n.t('actionUninstallReinstall')) {
       return false;
     }
     output.appendLine(`▶ adb -s ${device.serial} uninstall ${pkg}`);
@@ -1574,7 +1575,7 @@ async function installApk(device) {
     return again.ok;
   }
 
-  vscode.window.showErrorMessage('安装失败，详情见输出面板。');
+  vscode.window.showErrorMessage(i18n.t('installFailedSeeOutput'));
   return false;
 }
 
@@ -1750,13 +1751,13 @@ function defaultLauncherActivity(root, candidates) {
 async function commandChooseLaunchEntry() {
   const pkg = resolvePackage();
   if (!pkg) {
-    vscode.window.showWarningMessage('未能识别 applicationId，无法解析启动入口。');
+    vscode.window.showWarningMessage(i18n.t('noAppIdForLaunch'));
     return;
   }
   const configured = normalizeActivitySpec(cfg().get('launchActivity'), pkg);
   if (configured) {
     vscode.window.showInformationMessage(
-      `启动入口已在设置 androidRunner.launchActivity 中固定为 ${configured}，清空该设置后才能在这里选择。`
+      i18n.t('launchPinned', configured)
     );
     return;
   }
@@ -1766,15 +1767,15 @@ async function commandChooseLaunchEntry() {
   }
   const candidates = await resolveLauncherActivities(device, pkg);
   if (!candidates.length) {
-    vscode.window.showInformationMessage('设备上没有解析到 LAUNCHER 入口，请确认应用已安装。');
+    vscode.window.showInformationMessage(i18n.t('noLauncherEntry'));
     return;
   }
   const store = workspaceStateStore();
   const remembered = store ? ((store.get('launchEntryByPackage', {}) || {})[pkg] || '') : '';
   const items = [
     {
-      label: '自动选择（默认）',
-      description: '优先非 debug 专用入口，其次取系统返回的第一个',
+      label: i18n.t('launchAuto'),
+      description: i18n.t('launchAutoDesc'),
       activity: '',
       picked: !remembered
     },
@@ -1786,7 +1787,7 @@ async function commandChooseLaunchEntry() {
     }))
   ];
   const choice = await vscode.window.showQuickPick(items, {
-    placeHolder: '选择「运行到设备」时启动的入口',
+    placeHolder: i18n.t('launchPickHint'),
     ignoreFocusOut: true
   });
   if (!choice) {
@@ -1802,7 +1803,7 @@ async function commandChooseLaunchEntry() {
     await store.update('launchEntryByPackage', all);
   }
   vscode.window.showInformationMessage(
-    choice.activity ? `已记住启动入口：${choice.activity}` : '已恢复自动选择启动入口。'
+    choice.activity ? i18n.t('launchRemembered', choice.activity) : i18n.t('launchAutoRestored')
   );
 }
 
@@ -1811,7 +1812,7 @@ async function launchApp(device) {
   const pkg = resolvePackage();
   if (!pkg) {
     vscode.window.showWarningMessage(
-      '未能从 build.gradle 识别 applicationId，无法自动启动。可在设置 androidRunner.applicationId 中指定。'
+      i18n.t('noAppIdAutoLaunch')
     );
     return false;
   }
@@ -1820,7 +1821,7 @@ async function launchApp(device) {
   const activity = picked.activity;
   if (activity) {
     output.appendLine(
-      `启动入口：${activity}${picked.multiple ? '（多入口工程，可用命令「Android: 选择启动入口」更改）' : ''}`
+      i18n.t('launchEntryInfo', activity) + (picked.multiple ? i18n.t('launchMultiHint') : '')
     );
     output.appendLine(`▶ adb -s ${device.serial} shell am start -n ${activity}`);
     const r = await execFileP(
@@ -1833,7 +1834,7 @@ async function launchApp(device) {
     if (r.ok && !/^\s*Error/im.test(text)) {
       return true;
     }
-    output.appendLine('指定入口启动失败，改为按 LAUNCHER 意图启动。');
+    output.appendLine(i18n.t('launchFallback'));
   }
   output.appendLine(`▶ adb -s ${device.serial} shell monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`);
   const m = await execFileP(
@@ -1913,7 +1914,7 @@ async function openMirrorPanel(device, strict) {
   }
   const extensionUri = extensionContext && extensionContext.extensionUri;
   if (!extensionUri) {
-    output.appendLine('内嵌投屏不可用：扩展上下文缺失。');
+    output.appendLine(i18n.t('mirrorNoContext'));
     return false;
   }
   mirrorPending.add(device.serial);
@@ -1930,9 +1931,9 @@ async function openMirrorPanel(device, strict) {
       // start() 内部会回收已有资源，这里再兜一层，避免半途失败留下 forward 或设备端进程
       try { session.stop(); } catch (_) { /* 已清理 */ }
       const message = e && e.message ? e.message : String(e);
-      output.appendLine(`内嵌投屏启动失败：${message}`);
+      output.appendLine(i18n.t('mirrorStartFail', message));
       if (strict) {
-        vscode.window.showErrorMessage(`内嵌投屏不可用：${message}`);
+        vscode.window.showErrorMessage(i18n.t('mirrorUnavailable', message));
       }
       return false;
     }
@@ -1944,7 +1945,7 @@ async function openMirrorPanel(device, strict) {
       log: (line) => output.appendLine(`[mirror] ${line}`),
       onFallback: () => {
         mirrorPanels.delete(device.serial);
-        vscode.window.showInformationMessage('内嵌解码不可用，已切换为 scrcpy 投屏窗口。');
+        vscode.window.showInformationMessage(i18n.t('mirrorFallbackToWindow'));
         launchScrcpyWindow(device);
       }
     });
@@ -1958,17 +1959,17 @@ async function openMirrorPanel(device, strict) {
 
 async function launchScrcpyWindow(device) {
   if (mirrorProcs.has(device.serial)) {
-    vscode.window.showInformationMessage(`${deviceLabel(device)} 的投屏窗口已经打开。`);
+    vscode.window.showInformationMessage(i18n.t('mirrorAlreadyOpen', deviceLabel(device)));
     return;
   }
   const scrcpy = mirror.findScrcpy((cfg().get('scrcpyPath') || '').trim());
   if (!scrcpy) {
     const hint = mirror.installHint();
-    const choice = await vscode.window.showWarningMessage(`未找到 scrcpy，投屏需要先安装：${hint}`, '复制安装命令', '打开安装说明');
-    if (choice === '复制安装命令' && vscode.env && vscode.env.clipboard) {
+    const choice = await vscode.window.showWarningMessage(i18n.t('scrcpyMissing', hint), i18n.t('actionCopyInstall'), i18n.t('actionOpenInstallDocs'));
+    if (choice === i18n.t('actionCopyInstall') && vscode.env && vscode.env.clipboard) {
       await vscode.env.clipboard.writeText(hint);
-      vscode.window.showInformationMessage('安装命令已复制，粘贴到终端执行后重试。');
-    } else if (choice === '打开安装说明') {
+      vscode.window.showInformationMessage(i18n.t('installCmdCopied'));
+    } else if (choice === i18n.t('actionOpenInstallDocs')) {
       vscode.env.openExternal(vscode.Uri.parse('https://github.com/Genymobile/scrcpy#get-the-app'));
     }
     return;
@@ -1984,27 +1985,27 @@ async function launchScrcpyWindow(device) {
   try {
     proc = mirror.launch({ scrcpy, adb: detectAdb(), args });
   } catch (e) {
-    vscode.window.showErrorMessage(`启动 scrcpy 失败：${e && e.message ? e.message : e}`);
+    vscode.window.showErrorMessage(i18n.t('scrcpyStartFail', e && e.message ? e.message : e));
     return;
   }
   mirrorProcs.set(device.serial, proc);
   proc.on('error', (e) => {
     mirrorProcs.delete(device.serial);
-    output.appendLine(`投屏启动失败：${e && e.message ? e.message : e}`);
-    vscode.window.showErrorMessage('启动 scrcpy 失败，详情见输出面板。');
+    output.appendLine(i18n.t('mirrorStartFailLog', e && e.message ? e.message : e));
+    vscode.window.showErrorMessage(i18n.t('scrcpyStartFailSeeOutput'));
   });
   proc.on('exit', (code) => {
     mirrorProcs.delete(device.serial);
-    output.appendLine(code ? `投屏进程退出（code=${code}）` : '投屏窗口已关闭。');
+    output.appendLine(code ? i18n.t('mirrorExited', code) : i18n.t('mirrorClosed'));
   });
 }
 
 async function commandRun() {
   if (!projectRoot()) {
-    vscode.window.showErrorMessage('当前工作区不是 Gradle 工程（未找到 gradlew）。');
+    vscode.window.showErrorMessage(i18n.t('notGradleProject'));
     return;
   }
-  return withOperation('run', [['build', '编译'], ['install', '安装'], ['launch', '启动']], async (step, operation) => {
+  return withOperation('run', [['build', i18n.t('stageBuild')], ['install', i18n.t('stageInstall')], ['launch', i18n.t('stageLaunch')]], async (step, operation) => {
     const device = await chooseDevice(false);
     if (!device) return false;
     attachOperationDevice(device, operation);
@@ -2018,7 +2019,7 @@ async function commandRun() {
 async function commandSelectDevice() {
   const device = await chooseDevice(true);
   if (device) {
-    vscode.window.setStatusBarMessage(`Android 目标设备：${deviceLabel(device)}`, 3000);
+    vscode.window.setStatusBarMessage(i18n.t('statusTargetDevice', deviceLabel(device)), 3000);
   }
   updateStatusBar();
 }
@@ -2033,27 +2034,27 @@ async function peekDevice() {
 }
 
 async function commandBuildOnly() {
-  return withOperation('build', [['build', '编译']], async (step) => {
+  return withOperation('build', [['build', i18n.t('stageBuild')]], async (step) => {
     const device = await peekDevice();
     const ok = await step('build', () => build(device));
-    if (ok) vscode.window.showInformationMessage('编译成功。');
+    if (ok) vscode.window.showInformationMessage(i18n.t('buildOk'));
     return ok;
   });
 }
 
 async function commandInstallOnly() {
-  return withOperation('install', [['install', '安装']], async (step, operation) => {
+  return withOperation('install', [['install', i18n.t('stageInstall')]], async (step, operation) => {
     const device = await chooseDevice(false);
     if (!device) return false;
     attachOperationDevice(device, operation);
     const ok = await step('install', () => installApk(device));
-    if (ok) vscode.window.showInformationMessage(`已安装到 ${deviceLabel(device)}`);
+    if (ok) vscode.window.showInformationMessage(i18n.t('installedTo', deviceLabel(device)));
     return ok;
   });
 }
 
 async function commandLaunchOnly() {
-  return withOperation('launch', [['launch', '启动']], async (step, operation) => {
+  return withOperation('launch', [['launch', i18n.t('stageLaunch')]], async (step, operation) => {
     const device = await chooseDevice(false);
     if (!device) return false;
     attachOperationDevice(device, operation);
@@ -2071,7 +2072,7 @@ async function commandLogcat() {
 
 async function commandCancel() {
   if (!currentProc) {
-    vscode.window.showInformationMessage('当前没有进行中的编译任务。');
+    vscode.window.showInformationMessage(i18n.t('noActiveBuild'));
     return;
   }
   buildCancelled = true;
@@ -2085,7 +2086,7 @@ async function commandCancel() {
 async function commandDoctor() {
   output.show(true);
   output.appendLine('');
-  output.appendLine('════════ Android Runner 环境自检 ════════');
+  output.appendLine(i18n.t('doctorHeader'));
 
   const root = projectRoot();
   const sdk = detectSdkDir();
@@ -2097,20 +2098,20 @@ async function commandDoctor() {
   const { devices, error } = await listDevices();
   const flavor = flavorState();
   const flavorText = flavor.source === 'multi-dimension'
-    ? `多维度（${flavor.flavors.join(' / ')}），按 assembleDebug 构建`
+    ? i18n.t('flavorMultiDimDoctor', flavor.flavors.join(' / '))
     : flavor.flavors.length
-      ? `${flavor.name || '⚠️ 未选择'}（可选：${flavor.flavors.join(' / ')}）`
-      : '未识别（按普通 debug 构建）';
+      ? i18n.t('flavorSelectedDoctor', flavor.name || i18n.t('flavorNotSelected'), flavor.flavors.join(' / '))
+      : i18n.t('flavorUnrecognized');
 
   const rows = [
-    ['工程根目录', root || '❌ 未找到 gradlew（请在 Gradle 工程内打开）'],
-    ['Gradle', gradlewPath() || '❌ 缺少 gradlew'],
-    ['Gradle 版本', gradleVer || '未知'],
-    ['渠道', flavorText],
-    ['Gradle 任务', gradleTaskFor() || '⚠️ 需先选择渠道'],
-    ['Android SDK', sdk || '❌ 未探测到（检查 local.properties / ANDROID_HOME）'],
-    ['adb', `${detectAdbUsable() ? adb : '❌ 未找到（检查 androidRunner.adbPath）'}${adbVer ? '  ' + adbVer : ''}`],
-    ['JAVA_HOME', `${javaDetail.home || '❌ 未探测到'}（来源：${javaDetail.source}${javaVer ? '，' + javaVer : ''}）`]
+    [i18n.t('doctorProjectRoot'), root || i18n.t('doctorNoGradlew')],
+    [i18n.t('doctorGradle'), gradlewPath() || i18n.t('doctorMissingGradlew')],
+    [i18n.t('doctorGradleVersion'), gradleVer || i18n.t('unknown')],
+    [i18n.t('doctorFlavor'), flavorText],
+    [i18n.t('doctorTask'), gradleTaskFor() || i18n.t('doctorTaskNeedsFlavor')],
+    [i18n.t('doctorSdk'), sdk || i18n.t('doctorSdkMissing')],
+    ['adb', `${detectAdbUsable() ? adb : i18n.t('doctorAdbMissing')}${adbVer ? '  ' + adbVer : ''}`],
+    ['JAVA_HOME', i18n.t('doctorJavaSource', javaDetail.home || i18n.t('doctorJavaMissing'), javaDetail.source, javaVer ? ', ' + javaVer : '')]
   ];
   for (const [k, v] of rows) {
     output.appendLine(`  ${padLabel(k, 14)}: ${v}`);
@@ -2118,56 +2119,55 @@ async function commandDoctor() {
 
   output.appendLine('');
   if (error) {
-    output.appendLine(`  设备          : ❌ ${error}`);
+    output.appendLine(i18n.t('doctorDeviceError', error));
   } else if (!devices.length) {
-    output.appendLine('  设备          : ⚠️ 无设备，请连接 USB 并开启 USB 调试');
+    output.appendLine(i18n.t('doctorNoDevice'));
   } else {
     for (const d of devices) {
-      const flag = d.state === 'device' ? '✅' : d.state === 'unauthorized' ? '🔒 未授权' : `⚠️ ${d.state}`;
-      output.appendLine(`  设备          : ${flag} ${d.serial}${d.model ? ' · ' + d.model : ''}`);
+      const flag = d.state === 'device' ? '✅' : d.state === 'unauthorized' ? i18n.t('doctorUnauthorized') : `⚠️ ${d.state}`;
+      output.appendLine(i18n.t('doctorDeviceLine', flag, d.serial, d.model ? ' · ' + d.model : ''));
     }
   }
 
   output.appendLine('');
   const avds = await listAvds();
   output.appendLine(
-    `  模拟器        : ${
+    i18n.t('doctorEmulator',
       !emulatorPath()
-        ? '未安装 emulator（SDK 下无 emulator 目录）'
+        ? i18n.t('doctorNoEmulatorDir')
         : avds.length
-          ? avds.join('、')
-          : '未创建 AVD'
-    }`
+          ? avds.join(', ')
+          : i18n.t('doctorNoAvd'))
   );
-  output.appendLine(`  包名          : ${resolvePackage() || '⚠️ 未能从 build.gradle 识别'}`);
+  output.appendLine(i18n.t('doctorPackageLine', resolvePackage() || i18n.t('doctorPackageUnknown')));
   const apk = resolveApk();
   output.appendLine(
-    `  APK           : ${apk && fs.existsSync(apk) ? `${apk}（${new Date(fs.statSync(apk).mtimeMs).toLocaleString()}）` : '尚未构建' }`
+    i18n.t('doctorApkLine', apk && fs.existsSync(apk) ? `${apk} (${new Date(fs.statSync(apk).mtimeMs).toLocaleString()})` : i18n.t('doctorNotBuilt'))
   );
   output.appendLine('══════════════════════════════════════');
 
   const problems = [];
   if (!root) {
-    problems.push('找到 Gradle 工程根目录');
+    problems.push(i18n.t('problemRoot'));
   }
   if (!sdk) {
-    problems.push('探测 Android SDK');
+    problems.push(i18n.t('problemSdk'));
   }
   if (!detectAdbUsable()) {
-    problems.push('探测 adb');
+    problems.push(i18n.t('problemAdb'));
   }
   if (!javaDetail.home) {
-    problems.push('探测 JDK');
+    problems.push(i18n.t('problemJdk'));
   }
   const ready = devices.filter((d) => d.state === 'device');
   if (!ready.length) {
-    problems.push('连接一台可用设备');
+    problems.push(i18n.t('problemDevice'));
   }
 
   if (problems.length) {
-    vscode.window.showWarningMessage(`环境自检发现 ${problems.length} 项待处理：${problems.join('、')}。详情见输出面板。`);
+    vscode.window.showWarningMessage(i18n.t('doctorIssues', problems.length, problems.join(', ')));
   } else {
-    vscode.window.showInformationMessage('环境自检通过：工程、SDK、JDK、adb、设备均就绪。');
+    vscode.window.showInformationMessage(i18n.t('doctorOk'));
   }
 }
 
@@ -2181,7 +2181,7 @@ async function commandDoctor() {
 
 async function handleViewAction(type, msg) {
   const mutations = ['selectDevice', 'startAvd', 'setConfiguration', 'run', 'build', 'cleanBuild', 'install', 'launch', 'stop', 'restart', 'uninstall', 'clearData'];
-  if (mutations.includes(type) && isBusy()) throw new Error('已有任务正在进行，请等待完成。');
+  if (mutations.includes(type) && isBusy()) throw new Error(i18n.t('taskBusy'));
   switch (type) {
     case 'ready':
     case 'refresh':
@@ -2197,7 +2197,7 @@ async function handleViewAction(type, msg) {
     case 'selectDevice': {
       const { devices } = await listDevices();
       const device = devices.find((item) => item.serial === msg.serial && item.state === 'device');
-      if (!device) throw new Error('设备已断开，请刷新后重试。');
+      if (!device) throw new Error(i18n.t('deviceGone'));
       await rememberDevice(device);
       await updateStatusBar();
       return;
@@ -2268,22 +2268,22 @@ async function commandStopApp() {
   }
   const pkg = resolvePackage();
   if (!pkg) {
-    vscode.window.showWarningMessage('未识别 applicationId，无法停止应用。');
+    vscode.window.showWarningMessage(i18n.t('noAppIdStop'));
     return;
   }
   await execFileP(detectAdb(), ['-s', device.serial, 'shell', 'am', 'force-stop', pkg], { timeout: 10000 });
-  output.appendLine(`已停止 ${pkg}（${device.serial}）`);
+  output.appendLine(i18n.t('stoppedApp', pkg, device.serial));
 }
 
 async function commandRestartApp() {
-  return withOperation('restart', [['stop', '停止'], ['launch', '启动']], async (step, operation) => {
+  return withOperation('restart', [['stop', i18n.t('stageStop')], ['launch', i18n.t('stageLaunch')]], async (step, operation) => {
     const device = await pickReadyDevice();
     const pkg = resolvePackage();
     if (!device || !pkg) return false;
     attachOperationDevice(device, operation);
     if (!(await step('stop', async () => {
       const result = await execFileP(detectAdb(), ['-s', device.serial, 'shell', 'am', 'force-stop', pkg], { timeout: 10000 });
-      output.appendLine(`停止 ${pkg}：${result.ok ? '成功' : '失败'}`);
+      output.appendLine(i18n.t('stopResult', pkg, result.ok ? i18n.t('success') : i18n.t('failed')));
       return result.ok;
     }))) return false;
     return step('launch', () => launchApp(device));
@@ -2297,23 +2297,23 @@ async function commandUninstallApp() {
   }
   const pkg = resolvePackage();
   if (!pkg) {
-    vscode.window.showWarningMessage('未识别 applicationId，无法卸载。');
+    vscode.window.showWarningMessage(i18n.t('noAppIdUninstall'));
     return;
   }
   const choice = await vscode.window.showWarningMessage(
-    `确定从 ${deviceLabel(device)} 卸载 ${pkg} 吗？设备上的应用数据会一并清除。`,
+    i18n.t('confirmUninstall', deviceLabel(device), pkg),
     { modal: true },
-    '卸载'
+    i18n.t('actionUninstall')
   );
-  if (choice !== '卸载') {
+  if (choice !== i18n.t('actionUninstall')) {
     return;
   }
   const r = await execFileP(detectAdb(), ['-s', device.serial, 'uninstall', pkg], { timeout: 60000 });
   output.append(`${r.stdout || ''}${r.stderr || ''}`);
   if (r.ok && /Success/i.test(r.stdout || '')) {
-    vscode.window.showInformationMessage(`已从 ${deviceLabel(device)} 卸载 ${pkg}`);
+    vscode.window.showInformationMessage(i18n.t('uninstalledFrom', deviceLabel(device), pkg));
   } else {
-    vscode.window.showErrorMessage('卸载失败，详情见输出面板。');
+    vscode.window.showErrorMessage(i18n.t('uninstallFailed'));
   }
 }
 
@@ -2324,23 +2324,23 @@ async function commandClearData() {
   }
   const pkg = resolvePackage();
   if (!pkg) {
-    vscode.window.showWarningMessage('未识别 applicationId，无法清数据。');
+    vscode.window.showWarningMessage(i18n.t('noAppIdClear'));
     return;
   }
   const choice = await vscode.window.showWarningMessage(
-    `确定清除 ${pkg} 在 ${deviceLabel(device)} 上的应用数据吗？登录态等本地数据会丢失。`,
+    i18n.t('confirmClearData', pkg, deviceLabel(device)),
     { modal: true },
-    '清除数据'
+    i18n.t('actionClearData')
   );
-  if (choice !== '清除数据') {
+  if (choice !== i18n.t('actionClearData')) {
     return;
   }
   const r = await execFileP(detectAdb(), ['-s', device.serial, 'shell', 'pm', 'clear', pkg], { timeout: 30000 });
   output.append(`${r.stdout || ''}${r.stderr || ''}`);
   if (r.ok && /Success/i.test(r.stdout || '')) {
-    vscode.window.showInformationMessage('已清除应用数据。');
+    vscode.window.showInformationMessage(i18n.t('clearDataOk'));
   } else {
-    vscode.window.showErrorMessage('清除数据失败，详情见输出面板。');
+    vscode.window.showErrorMessage(i18n.t('clearDataFailed'));
   }
 }
 
@@ -2376,18 +2376,18 @@ function activate(context) {
   const wrap = (fn) => async (...args) => {
     try {
       const guarded = [commandSelectDevice, commandStopApp, commandUninstallApp, commandClearData];
-      if (guarded.includes(fn) && isBusy()) throw new Error('已有任务正在进行，请等待完成。');
+      if (guarded.includes(fn) && isBusy()) throw new Error(i18n.t('taskBusy'));
       await fn(...args);
     } catch (e) {
-      output.appendLine(`\n[未捕获异常] ${e && e.stack ? e.stack : e}`);
-      vscode.window.showErrorMessage(`Android Runner 出错：${e && e.message ? e.message : e}`);
+      output.appendLine(i18n.t('uncaughtException', e && e.stack ? e.stack : e));
+      vscode.window.showErrorMessage(i18n.t('extensionError', e && e.message ? e.message : e));
     }
   };
 
   viewProvider = new RunnerViewProvider(context.extensionUri, {
     getState: collectViewState,
     onAction: wrap(handleViewAction),
-    onError: (e) => output.appendLine(`[面板异常] ${e && e.stack ? e.stack : e}`)
+    onError: (e) => output.appendLine(i18n.t('panelError', e && e.stack ? e.stack : e))
   });
 
   context.subscriptions.push(

@@ -1,4 +1,5 @@
 'use strict';
+const i18n = require('../i18n');
 
 /**
  * 内嵌投屏面板：一个 WebviewPanel + 一条 ScrcpySession。
@@ -38,18 +39,20 @@ function renderHtml(webview, extensionUri) {
     `script-src 'nonce-${nonceValue}' ${webview.cspSource}`,
     `img-src ${webview.cspSource} data:`
   ].join('; ');
+  const S = i18n.strings();
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${i18n.currentLang() === 'zh' ? 'zh-CN' : 'en'}">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${styleUri}">
-  <title>投屏</title>
+  <title>${S.mirrorTitleShort}</title>
 </head>
 <body>
   <canvas id="screen" width="1" height="1"></canvas>
-  <div id="overlay">正在连接设备…</div>
+  <div id="overlay">${S.connectingDevice}</div>
+  <script nonce="${nonceValue}">window.__I18N = ${JSON.stringify(S).replace(/</g, '\\u003c')};</script>
   <script nonce="${nonceValue}" src="${scriptUri}"></script>
 </body>
 </html>`;
@@ -70,7 +73,7 @@ class MirrorPanel {
 
     this.panel = vscode.window.createWebviewPanel(
       'androidRunner.mirror',
-      `投屏 · ${options.device.model || options.device.serial}`,
+      i18n.t('mirrorTitle', options.device.model || options.device.serial),
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false },
       {
         enableScripts: true,
@@ -133,7 +136,7 @@ class MirrorPanel {
     this.session.onClosed(() => {
       if (this.disposed) return;
       this.log('投屏连接已断开');
-      vscode.window.showWarningMessage('投屏连接已断开，请重新点击「投屏」。');
+      vscode.window.showWarningMessage(i18n.t('mirrorDisconnected'));
       this.dispose();
     });
   }
@@ -180,7 +183,7 @@ class MirrorPanel {
         if (this.pendingConfig) {
           this.flushConfigure();
         } else {
-          this.post({ type: 'mirror:status', text: '已连接，正在等待画面…' });
+          this.post({ type: 'mirror:status', text: i18n.t('connectedWaiting') });
           this.requestKeyframe();
         }
         return;

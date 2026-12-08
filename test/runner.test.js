@@ -6,6 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createRequire } = require('node:module');
+const i18n = require('../i18n');
+
+/** 文案随语言变化，断言统一走 key，避免写死某种语言的字符串。 */
+const rx = (key, ...args) => new RegExp(i18n.t(key, ...args).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 const { EventEmitter } = require('node:events');
 const { OperationTracker } = require('../operation');
 const { discoverModules, moduleDirectory, discoverFlavors, findApk, apkInfo } = require('../project-info');
@@ -379,7 +383,7 @@ test('version downgrade retries with -d and keeps app data instead of uninstalli
   assert.ok(installs[1].args.includes('-d'));
   assert(!h.calls.some(c=>c.args.includes('uninstall')));
   // 面板状态区要能说明这次是降级安装，而不是看起来和普通安装一样
-  assert.match(h.api.operations.state.note,/降级安装/);
+  assert.match(h.api.operations.state.note, rx('downgradeNote'));
 });
 
 test('nonzero Gradle exit cannot become success from a success-looking log line',async(t)=>{
@@ -397,7 +401,7 @@ test('configuration switches mapped modules and prevents stale fixed overrides',
   await h.api.updateBuildConfiguration({field:'buildVariant',value:'release'});
   assert.equal(h.api.gradleTaskFor(),':features:demo:assembleRelease');
   h.config.apkPath='fixed.apk';
-  await assert.rejects(h.api.updateBuildConfiguration({field:'buildVariant',value:'debug'}),/固定配置/);
+  await assert.rejects(h.api.updateBuildConfiguration({field:'buildVariant',value:'debug'}), rx('lockedConfigErr'));
   await assert.rejects(h.api.updateBuildConfiguration({field:'module',value:'../../bad'}));
 });
 
@@ -420,7 +424,7 @@ test('active runs freeze their configuration and reject concurrent actions; manu
   const running=h.api.commandRun();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(h.api.gradleTaskFor(),':app:assembleDebug');
-  await assert.rejects(h.api.handleViewAction('setConfiguration',{field:'buildVariant',value:'release'}),/任务/);
+  await assert.rejects(h.api.handleViewAction('setConfiguration',{field:'buildVariant',value:'release'}), rx('taskBusy'));
   await h.api.commandCancel();
   h.finishBuild();
   await running;
@@ -443,7 +447,7 @@ test('mirror launches scrcpy for the selected device and passes the adb path', a
 test('mirror explains how to install scrcpy when it is missing', async (t) => {
   const h = host(t, {noScrcpy:true});
   await h.api.handleViewAction('mirror');
-  assert.ok(h.notifications.some((n) => n && n.includes('未找到 scrcpy')));
+  assert.ok(h.notifications.some((n) => n && n.includes(i18n.t('scrcpyMissing').split('{0}')[0].trim())));
   assert(!h.calls.some((c) => c.file && c.file.includes('scrcpy')));
 });
 
@@ -451,7 +455,7 @@ test('mirror mode dispatch honours panel/window/auto', async (t) => {
   // 指定 panel 且启动失败：明确报错，不能悄悄换成窗口
   const panel = host(t, {mirrorMode:'panel'});
   await panel.api.handleViewAction('mirror');
-  assert.ok(panel.notifications.some((n) => n && n.includes('内嵌投屏不可用')));
+  assert.ok(panel.notifications.some((n) => n && n.includes(i18n.t('mirrorUnavailable').split('{0}')[0].trim())));
   assert(!panel.calls.some((c) => c.file && c.file.includes('scrcpy')));
 
   // auto 且内嵌失败：回退到外部窗口

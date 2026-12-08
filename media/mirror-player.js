@@ -1,5 +1,10 @@
 (function () {
   'use strict';
+
+const S = (typeof window !== 'undefined' && window.__I18N) || {};
+function f(template, ...args) {
+  return String(template == null ? '' : template).replace(/\{(\d+)\}/g, (m, i) => (args[i] != null ? args[i] : m));
+}
   const vscode = acquireVsCodeApi();
   const canvas = document.getElementById('screen');
   const overlay = document.getElementById('overlay');
@@ -113,10 +118,10 @@
       decoder.configure(config);
       awaitingKey = true;
       lastTs = -1;
-      showOverlay('解码器就绪，等待关键帧…');
+      showOverlay(S.decoderReady);
     } catch (e) {
       send('mirror:unsupported', { reason: String(e && e.message ? e.message : e) });
-      showOverlay('解码器初始化失败：' + String(e && e.message ? e.message : e));
+      showOverlay(f(S.decoderInitFailed, String(e && e.message ? e.message : e)));
     }
   }
 
@@ -131,22 +136,22 @@
       // 不传 description：这是 Annex-B 模式的开关，传了就必须是 avcC
     };
     paused = false;
-    showOverlay('已收到编码参数（' + message.codec + '），正在初始化解码器…');
+    showOverlay(f(S.codecReceived, message.codec));
     if (typeof VideoDecoder === 'undefined') {
       send('mirror:unsupported', { reason: 'no-webcodecs' });
-      showOverlay('当前环境不支持 WebCodecs');
+      showOverlay(S.noWebCodecs);
       return;
     }
     VideoDecoder.isConfigSupported(config).then((support) => {
       if (!support.supported) {
         send('mirror:unsupported', { reason: 'codec-unsupported', codec: message.codec });
-        showOverlay('解码器不支持该编码：' + message.codec);
+        showOverlay(f(S.unsupportedCodec, message.codec));
         return;
       }
       rebuild();
     }).catch((e) => {
       send('mirror:unsupported', { reason: String(e && e.message ? e.message : e) });
-      showOverlay('解码器探测失败：' + String(e && e.message ? e.message : e));
+      showOverlay(f(S.decoderProbeFailed, String(e && e.message ? e.message : e)));
     });
   }
 
@@ -173,7 +178,7 @@
     if (next) {
       if (decoder && decoder.state === 'configured') decoder.reset();
       awaitingKey = true;
-      showOverlay('已暂停');
+      showOverlay(S.paused);
     } else {
       hideOverlay();
     }
@@ -192,8 +197,8 @@
   // 显示「播放器已加载」说明脚本执行了但没收到流。
   showOverlay(
     typeof VideoDecoder === 'undefined'
-      ? '播放器已加载，但当前环境没有 WebCodecs'
-      : '播放器已加载，等待视频流…'
+      ? S.playerLoadedNoCodecs
+      : S.playerLoadedWaiting
   );
 
   /* ---------------- 输入 ---------------- */

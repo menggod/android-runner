@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.1
+
+The whole UI is now bilingual — it follows your VS Code display language automatically:
+
+- Panel, status bar, dialogs, output panel, mirroring overlays and the environment check all go through a new i18n layer; a Chinese VS Code shows Chinese, everything else shows English
+- `i18n.js` holds 334 strings in both languages; the webview gets the whole table injected once instead of keeping a second copy in front-end code
+- Unit tests now assert on i18n keys instead of hard-coded strings from one language
+
+中文说明：界面全面双语化。面板、状态栏、弹窗、输出面板、投屏提示、环境自检全部接入 i18n，跟随 VSCode 界面语言自动切换；单元测试改为按 key 断言，不再绑定具体语言。
+
 ## 1.7.0
 
 Internationalization — the extension is now usable by people who don't read Chinese:

@@ -3,7 +3,7 @@
   "author": "menggod",
   "displayName": "Android Device Runner",
   "description": "Check devices, build, install, launch and mirror your Android app from a single VS Code sidebar panel - no switching to Android Studio.",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "publisher": "notto-work",
   "engines": {
     "vscode": "^1.70.0"

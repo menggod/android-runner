@@ -1,4 +1,5 @@
 'use strict';
+const i18n = require('../i18n');
 
 /**
  * scrcpy 内嵌投屏的服务端对接层。
@@ -128,12 +129,12 @@ class ScrcpySession {
 
   async start() {
     if (!fs.existsSync(this.serverFile)) {
-      throw new Error(`缺少 scrcpy-server：${this.serverFile}`);
+      throw new Error(i18n.t('missingServer', this.serverFile));
     }
     // scrcpy 客户端退出时会清理 /data/local/tmp，所以每次投屏都重新推一次
     const push = await execFileP(this.adb, ['-s', this.serial, 'push', this.serverFile, DEVICE_PATH], 60000);
     if (!push.ok) {
-      throw new Error(`推送 scrcpy-server 失败：${push.stderr || push.stdout}`);
+      throw new Error(i18n.t('pushFailed', push.stderr || push.stdout));
     }
 
     this.serverProc = cp.spawn(
@@ -160,14 +161,14 @@ class ScrcpySession {
     }
     if (!listening) {
       this.stop();
-      throw new Error(`scrcpy server 未开始监听（${this.socketName}）`);
+      throw new Error(i18n.t('serverNotListening', this.socketName));
     }
 
     const fwd = await execFileP(this.adb, ['-s', this.serial, 'forward', 'tcp:0', `localabstract:${this.socketName}`]);
     const port = fwd.ok ? parseInt(fwd.stdout.trim(), 10) : 0;
     if (!port) {
       this.stop();
-      throw new Error(`adb forward 失败：${fwd.stderr || fwd.stdout}`);
+      throw new Error(i18n.t('forwardFailed', fwd.stderr || fwd.stdout));
     }
     this.port = port;
 
