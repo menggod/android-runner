@@ -3,7 +3,7 @@
   "author": "menggod",
   "displayName": "Android Device Runner",
   "description": "在 VSCode 内一键检查设备、自动探测编译环境、编译、安装、启动 Android App 并投屏操作，替代切到 Android Studio 点运行",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "publisher": "notto-work",
   "engines": {
     "vscode": "^1.70.0"
@@ -52,6 +52,11 @@
         "command": "androidRunner.launchOnly",
         "title": "Android: 仅启动 App",
         "icon": "$(rocket)"
+      },
+      {
+        "command": "androidRunner.chooseLaunchEntry",
+        "title": "Android: 选择启动入口（多入口工程）",
+        "icon": "$(list-selection)"
       },
       {
         "command": "androidRunner.logcat",
@@ -144,6 +149,11 @@
           "type": "string",
           "default": "",
           "markdownDescription": "应用包名。留空则自动从模块 `build.gradle` 的 `applicationId` 读取。"
+        },
+        "androidRunner.launchActivity": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "启动入口 Activity，可写 `包名/.Activity` 或只写 `.Activity`。留空自动：只有一个入口时直接启动；多个入口时不弹框，优先非 debug 专用入口（`src/debug` 源集里声明的），需要指定时用命令「Android: 选择启动入口」。"
         },
         "androidRunner.adbPath": {
           "type": "string",

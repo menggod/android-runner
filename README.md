@@ -166,7 +166,8 @@ code --install-extension android-device-runner-<版本>.vsix
 - 编译时把 `JAVA_HOME` / `ANDROID_HOME` / `ANDROID_SERIAL` 注入 Gradle 进程，避免与 Android Studio 的环境不一致；
 - **Android 11+ 使用 `adb install --fastdeploy` 增量安装**，只传输 APK 中变化的块（170 MB 的包改几行代码后通常只传几 MB）；失败会自动回退到全量安装；
 - 安装遇到**版本回退**（设备上已装版本更高）时自动用 `adb install -d` 降级安装，应用数据保留，不用卸载重装；完成后侧栏状态区会标明「已降级安装」；
-- 签名不一致时提示并可一键卸载重装；若未识别到包名，提示在设置中指定 `applicationId`，不会静默失败。
+- 签名不一致时提示并可一键卸载重装；若未识别到包名，提示在设置中指定 `applicationId`，不会静默失败；
+- 工程声明了**多个 `MAIN/LAUNCHER` 入口**（例如 debug 专用调试页）时，自动优先启动非 debug 专用入口，不弹选择框；需要换入口时用命令「Android: 选择启动入口」，选择会被记住，也可恢复自动。
 
 ## 设置项
 
@@ -182,6 +183,7 @@ code --install-extension android-device-runner-<版本>.vsix
 | `androidRunner.cleanScope` | `stale` | 清理范围：`stale`（transforms/dex 缓存）/ `intermediates` / `gradle`（`gradlew clean`） |
 | `androidRunner.apkPath` | 空 | 留空自动查找 |
 | `androidRunner.applicationId` | 空 | 留空自动读取 |
+| `androidRunner.launchActivity` | 空 | 启动入口 Activity；留空自动：多入口时优先非 debug 专用入口，不弹框 |
 | `androidRunner.adbPath` | 空 | 留空自动探测 |
 | `androidRunner.scrcpyPath` | 空 | 投屏用的 scrcpy 路径，留空自动探测 |
 | `androidRunner.scrcpyArgs` | `["--stay-awake"]` | 追加给 scrcpy 的参数 |
@@ -192,7 +194,7 @@ code --install-extension android-device-runner-<版本>.vsix
 
 ## 命令面板
 
-面板按钮都有对应的命令，需要时可在命令面板执行：`Android: 运行到设备`、`Android: 仅编译`、`Android: 清理缓存并重新编译`、`Android: 运行环境自检` 等。投屏另有 `Android: 投屏到电脑 (scrcpy)`（外部窗口）与 `Android: 投屏（内嵌面板 · 实验）`。**没有绑定任何快捷键。**
+面板按钮都有对应的命令，需要时可在命令面板执行：`Android: 运行到设备`、`Android: 仅编译`、`Android: 清理缓存并重新编译`、`Android: 运行环境自检` 等。多入口工程可用 `Android: 选择启动入口（多入口工程）` 指定「运行到设备」时打开的页面。投屏另有 `Android: 投屏到电脑 (scrcpy)`（外部窗口）与 `Android: 投屏（内嵌面板 · 实验）`。**没有绑定任何快捷键。**
 
 ## 隐私与权限
 

@@ -195,6 +195,7 @@ function host(t, options = {}) {
   const calls = [];
   const messages = [];
   const notifications = [];
+  const quickPicks = [];
   let connected = ['USB-A'];
   let buildProc;
   const vscode = {
@@ -211,6 +212,7 @@ function host(t, options = {}) {
       showErrorMessage: async (...args) => {notifications.push(args[0]);},
       showWarningMessage: async (...args) => {notifications.push(args[0]);},
       showInformationMessage: async () => {},
+      showQuickPick: async (items) => {quickPicks.push(items); return items[0];},
       withProgress: async (_, callback) => callback({report:()=>{}},{isCancellationRequested:false,onCancellationRequested:()=>({dispose(){}})})
     },
     ThemeColor: class {},
@@ -235,7 +237,12 @@ function host(t, options = {}) {
           : options.installFails ? 'Failure [INSTALL_FAILED_TEST]' : 'Success';
         if(fails) error=Error('install failed');
       }
-      else if(args.includes('resolve-activity')) text='work.notto.debug/.MainActivity';
+      else if(args.includes('resolve-activity')) text=`${args[args.length-1]}/.MainActivity`;
+      else if(args.includes('query-activities')) {
+        const entries = options.launchEntries || [];
+        text = `${entries.length} activities found:\n` + entries.map((entry,i)=>`  Activity #${i}:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n    ${entry}`).join('\n');
+        if(!entries.length) error=Error('no activities');
+      }
       else if(args.includes('start')) text=options.launchFails?'Error: Activity not found':'Starting: Intent';
       else if(args.includes('monkey')) {text='No activities found to run, monkey aborted.';error=Error('no launcher');}
       queueMicrotask(()=>callback(error,text,''));
@@ -279,7 +286,7 @@ function host(t, options = {}) {
   const source=fs.readFileSync(path.join(__dirname,'../extension.js'),'utf8');
   vm.runInContext(source+`\nextensionContext = __context; output = {append(){},appendLine(){},show(){}}; viewProvider = {postRuntime:(state)=>__messages.push(JSON.parse(JSON.stringify(state))),push(){}}; module.exports.test = {collectViewState,commandRun,commandBuildOnly,commandInstallOnly,commandCancel,handleViewAction,updateBuildConfiguration,chooseDevice,resolvePackage,gradleTaskFor,resetCache,configurationKey,operations};`,Object.assign(context,{__context:{extensionUri:{fsPath:f.root},workspaceState:{get:(key,fallback)=>values.get(key)||fallback,update:async(key,value)=>values.set(key,value)}},__messages:messages}));
   const api=context.module.exports.test;
-  return {...f,api,config,calls,messages,values,notifications,disconnect:()=>{connected=['USB-B'];},reconnect:()=>{connected=['USB-A'];},finishBuild:()=>buildProc.emit('close',0,null)};
+  return {...f,api,config,calls,messages,values,notifications,quickPicks,disconnect:()=>{connected=['USB-B'];},reconnect:()=>{connected=['USB-A'];},finishBuild:()=>buildProc.emit('close',0,null)};
 }
 
 test('host run emits build → install → launch and uses the variant metadata package',async(t)=>{
@@ -320,6 +327,35 @@ test('multi-dimension flavors degrade to plain debug and still install a package
   assert.equal(h.api.operations.state.status, 'success');
   const install = h.calls.find((c) => c.args.includes('install'));
   assert.ok(install.args.some((arg) => arg.includes(path.join('red', 'big', 'debug'))));
+});
+
+test('multiple launcher entries auto-pick the first entry without prompting', async (t) => {
+  const h = host(t, { launchEntries: ['work.notto.debug/.MainActivity', 'work.notto.debug/.OtherActivity'] });
+  await h.api.commandRun();
+  assert.equal(h.api.operations.state.status, 'success');
+  const start = h.calls.find((c) => c.args.includes('start'));
+  assert.ok(start.args.includes('work.notto.debug/.MainActivity'));
+  assert.ok(!start.args.some((arg) => String(arg).includes('intentresolver')));
+  assert.equal(h.quickPicks.length, 0);
+});
+
+test('debug-only launcher entries are skipped when auto-picking', async (t) => {
+  const h = host(t, { launchEntries: ['work.notto.debug/.DebugActivity', 'work.notto.debug/.MainActivity'] });
+  h.write('app/src/debug/AndroidManifest.xml', '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name=".DebugActivity"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>');
+  await h.api.commandRun();
+  assert.equal(h.api.operations.state.status, 'success');
+  const start = h.calls.find((c) => c.args.includes('start'));
+  assert.ok(start.args.includes('work.notto.debug/.MainActivity'));
+});
+
+test('a remembered launch entry wins over auto-picking', async (t) => {
+  const h = host(t, { launchEntries: ['work.notto.debug/.MainActivity', 'work.notto.debug/.OtherActivity'] });
+  h.values.set('launchEntryByPackage', { 'work.notto.debug': 'work.notto.debug/.OtherActivity' });
+  await h.api.commandRun();
+  assert.equal(h.api.operations.state.status, 'success');
+  const start = h.calls.find((c) => c.args.includes('start'));
+  assert.ok(start.args.includes('work.notto.debug/.OtherActivity'));
+  assert.equal(h.quickPicks.length, 0);
 });
 
 test('installation and launch failures remain attributed to their own stages',async(t)=>{

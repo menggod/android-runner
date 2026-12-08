@@ -56,6 +56,7 @@ let buildTask = '';
 let lastBuild = null;
 let refreshQueued = false;
 let avdCache = { list: [], at: 0 };
+let debugEntryCache = { root: null, names: null };
 let extensionContext;
 let activeConfiguration = null;
 let configuring = false;
@@ -1577,21 +1578,232 @@ async function installApk(device) {
   return false;
 }
 
-async function resolveLauncherActivity(device, pkg) {
+/**
+ * 解析设备上的全部启动入口。
+ * 工程里有多个 MAIN/LAUNCHER 入口时（常见于 debug 专用调试页），
+ * `resolve-activity` 会返回系统的 ResolverActivity，直接 am start 只会拉起系统选择器，
+ * 应用本身不会被打开，所以这里用 query-activities 把候选都取回来再决定启动哪个。
+ */
+async function resolveLauncherActivities(device, pkg) {
   const adb = detectAdb();
+  const query = await execFileP(
+    adb,
+    [
+      '-s', device.serial, 'shell', 'cmd', 'package', 'query-activities', '--brief',
+      '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', pkg
+    ],
+    { timeout: 10000 }
+  );
+  const found = [];
+  if (query.ok) {
+    for (const line of String(query.stdout || '').split(/\r?\n/)) {
+      const m = /^\s*([A-Za-z0-9_.]+)\/([A-Za-z0-9_.$]+)\s*$/.exec(line);
+      if (m && m[1] === pkg) {
+        const activity = `${m[1]}/${m[2]}`;
+        if (!found.includes(activity)) {
+          found.push(activity);
+        }
+      }
+    }
+  }
+  if (found.length) {
+    return found;
+  }
+  // 旧版本系统没有 query-activities，退回 resolve-activity；解析到系统选择器时视为没有入口
   const r = await execFileP(
     adb,
     ['-s', device.serial, 'shell', 'cmd', 'package', 'resolve-activity', '--brief', pkg],
     { timeout: 10000 }
   );
   if (!r.ok) {
-    return '';
+    return [];
   }
-  const lines = r.stdout
+  const lines = String(r.stdout || '')
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l.indexOf('/') !== -1);
-  return lines.length ? lines[lines.length - 1] : '';
+    .filter((l) => l.indexOf(pkg + '/') === 0);
+  const activity = lines.length ? lines[lines.length - 1] : '';
+  if (!activity || /\/ResolverActivity$/.test(activity)) {
+    return [];
+  }
+  return [activity];
+}
+
+/** 把设置里的简写补全为 package/Activity；未设置时返回空串。 */
+function normalizeActivitySpec(spec, pkg) {
+  const value = (spec || '').trim();
+  if (!value) {
+    return '';
+  }
+  if (value.indexOf('/') !== -1) {
+    return value;
+  }
+  return `${pkg}/${value.indexOf('.') === -1 ? `.${value}` : value}`;
+}
+
+/**
+ * 选出要启动的入口：显式设置 → 显式记住的选择 → 自动判定（多入口时优先非 debug 专用入口）。
+ * 不弹选择框，保证「运行到设备」一键走完；需要换入口时用命令「Android: 选择启动入口」。
+ * activity 为空表示没有解析到入口（走 monkey 兜底）。
+ */
+async function pickLauncherActivity(device, pkg) {
+  const configured = normalizeActivitySpec(cfg().get('launchActivity'), pkg);
+  if (configured) {
+    return { activity: configured, multiple: false };
+  }
+  const candidates = await resolveLauncherActivities(device, pkg);
+  if (candidates.length <= 1) {
+    return { activity: candidates[0] || '', multiple: false };
+  }
+  const store = workspaceStateStore();
+  const remembered = store ? ((store.get('launchEntryByPackage', {}) || {})[pkg] || '') : '';
+  if (remembered && candidates.includes(remembered)) {
+    return { activity: remembered, multiple: true };
+  }
+  return { activity: defaultLauncherActivity(projectRoot(), candidates), multiple: true };
+}
+
+/** 收集 src/debug* 源集里声明为 MAIN/LAUNCHER 的 Activity 简单类名，多入口时用来避开调试专用入口。 */
+function debugSourceLauncherNames(root) {
+  if (!root) {
+    return new Set();
+  }
+  if (debugEntryCache.root === root && debugEntryCache.names) {
+    return debugEntryCache.names;
+  }
+  const names = new Set();
+  const skip = new Set(['build', 'output', '.git', '.gradle', '.idea', 'node_modules']);
+  const collect = (file) => {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (e) {
+      return;
+    }
+    const blocks = text.match(/<(?:activity|activity-alias)\b[\s\S]*?<\/(?:activity|activity-alias)>/g) || [];
+    for (const block of blocks) {
+      if (block.indexOf('android.intent.category.LAUNCHER') === -1) {
+        continue;
+      }
+      const m = /android:name\s*=\s*"([^"]+)"/.exec(block);
+      if (m && m[1]) {
+        names.add(m[1].split('.').pop());
+      }
+    }
+  };
+  const walk = (dir, depth) => {
+    if (depth > 6) {
+      return;
+    }
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (e) {
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || skip.has(entry.name)) {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.name === 'src') {
+        // 只看 src 下 debug 开头的源集：main 里的入口才是常态，debug 里的通常是调试专用页
+        let sets = [];
+        try {
+          sets = fs.readdirSync(full, { withFileTypes: true });
+        } catch (e) {
+          sets = [];
+        }
+        for (const set of sets) {
+          if (set.isDirectory() && set.name.indexOf('debug') === 0) {
+            const manifest = path.join(full, set.name, 'AndroidManifest.xml');
+            if (fs.existsSync(manifest)) {
+              collect(manifest);
+            }
+          }
+        }
+        continue;
+      }
+      walk(full, depth + 1);
+    }
+  };
+  walk(root, 0);
+  debugEntryCache = { root, names };
+  return names;
+}
+
+function activitySimpleName(activity) {
+  const part = activity.indexOf('/') !== -1 ? activity.split('/')[1] : activity;
+  return part.split('.').pop();
+}
+
+/** 多入口的默认选择：优先非 debug 源集声明的入口，其次取系统返回的第一个。 */
+function defaultLauncherActivity(root, candidates) {
+  if (candidates.length <= 1) {
+    return candidates[0] || '';
+  }
+  const debugNames = debugSourceLauncherNames(root);
+  const normal = candidates.filter((activity) => !debugNames.has(activitySimpleName(activity)));
+  return (normal.length ? normal : candidates)[0];
+}
+
+async function commandChooseLaunchEntry() {
+  const pkg = resolvePackage();
+  if (!pkg) {
+    vscode.window.showWarningMessage('未能识别 applicationId，无法解析启动入口。');
+    return;
+  }
+  const configured = normalizeActivitySpec(cfg().get('launchActivity'), pkg);
+  if (configured) {
+    vscode.window.showInformationMessage(
+      `启动入口已在设置 androidRunner.launchActivity 中固定为 ${configured}，清空该设置后才能在这里选择。`
+    );
+    return;
+  }
+  const device = await chooseDevice(false);
+  if (!device) {
+    return;
+  }
+  const candidates = await resolveLauncherActivities(device, pkg);
+  if (!candidates.length) {
+    vscode.window.showInformationMessage('设备上没有解析到 LAUNCHER 入口，请确认应用已安装。');
+    return;
+  }
+  const store = workspaceStateStore();
+  const remembered = store ? ((store.get('launchEntryByPackage', {}) || {})[pkg] || '') : '';
+  const items = [
+    {
+      label: '自动选择（默认）',
+      description: '优先非 debug 专用入口，其次取系统返回的第一个',
+      activity: '',
+      picked: !remembered
+    },
+    ...candidates.map((activity) => ({
+      label: activity.split('/')[1].split('.').pop(),
+      description: activity,
+      picked: activity === remembered,
+      activity
+    }))
+  ];
+  const choice = await vscode.window.showQuickPick(items, {
+    placeHolder: '选择「运行到设备」时启动的入口',
+    ignoreFocusOut: true
+  });
+  if (!choice) {
+    return;
+  }
+  if (store) {
+    const all = Object.assign({}, store.get('launchEntryByPackage', {}));
+    if (choice.activity) {
+      all[pkg] = choice.activity;
+    } else {
+      delete all[pkg];
+    }
+    await store.update('launchEntryByPackage', all);
+  }
+  vscode.window.showInformationMessage(
+    choice.activity ? `已记住启动入口：${choice.activity}` : '已恢复自动选择启动入口。'
+  );
 }
 
 async function launchApp(device) {
@@ -1604,8 +1816,12 @@ async function launchApp(device) {
     return false;
   }
   output.appendLine('');
-  const activity = await resolveLauncherActivity(device, pkg);
+  const picked = await pickLauncherActivity(device, pkg);
+  const activity = picked.activity;
   if (activity) {
+    output.appendLine(
+      `启动入口：${activity}${picked.multiple ? '（多入口工程，可用命令「Android: 选择启动入口」更改）' : ''}`
+    );
     output.appendLine(`▶ adb -s ${device.serial} shell am start -n ${activity}`);
     const r = await execFileP(
       adb,
@@ -1617,6 +1833,7 @@ async function launchApp(device) {
     if (r.ok && !/^\s*Error/im.test(text)) {
       return true;
     }
+    output.appendLine('指定入口启动失败，改为按 LAUNCHER 意图启动。');
   }
   output.appendLine(`▶ adb -s ${device.serial} shell monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`);
   const m = await execFileP(
@@ -2186,6 +2403,7 @@ function activate(context) {
     vscode.commands.registerCommand('androidRunner.cleanBuild', wrap(commandCleanBuild)),
     vscode.commands.registerCommand('androidRunner.installOnly', wrap(commandInstallOnly)),
     vscode.commands.registerCommand('androidRunner.launchOnly', wrap(commandLaunchOnly)),
+    vscode.commands.registerCommand('androidRunner.chooseLaunchEntry', wrap(commandChooseLaunchEntry)),
     vscode.commands.registerCommand('androidRunner.logcat', wrap(commandLogcat)),
     vscode.commands.registerCommand('androidRunner.mirror', wrap(commandMirror)),
     vscode.commands.registerCommand('androidRunner.mirrorPanel', wrap(commandMirrorPanel)),
@@ -2235,6 +2453,7 @@ function resetCache() {
   cache.adb = null;
   cache.javaHome = undefined;
   cache.pkg = undefined;
+  debugEntryCache = { root: null, names: null };
 }
 
 function setupPolling(context) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.2
+
+- 修复多 `MAIN/LAUNCHER` 入口的工程「装完启动不起来」：系统 `resolve-activity` 会返回 `com.android.intentresolver/.ResolverActivity`，旧实现直接 `am start` 它只会拉起系统选择器，应用实际没被打开。改为用 `query-activities` 解析全部入口，并拒绝启动系统选择器
+- 多入口时不再弹选择框：自动优先非 debug 专用入口（`src/debug*` 源集里声明的，如调试页），输出面板会打印实际启动的入口
+- 新增设置 `androidRunner.launchActivity`：直接指定启动入口（`包名/.Activity` 或 `.Activity`），适合 CI / 固定入口场景
+- 新增命令「Android: 选择启动入口（多入口工程）」：手动指定并记住入口，也可恢复自动；选择结果按包名记住
+- 指定入口启动失败时自动回退到 `monkey` 的 LAUNCHER 意图，并在输出面板说明
+
 ## 1.6.1
 
 - 修复版本回退装不上：设备上已装版本的 `versionCode` 更高时，自动用 `adb install -d` 降级安装并保留应用数据，不再只能卸载重装；完成后侧栏状态区标明「已降级安装」，不弹窗打断
