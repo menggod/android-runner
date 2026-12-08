@@ -1,267 +1,269 @@
 # Android Device Runner
 
-在 VSCode 左侧边栏里替代「切到 Android Studio → 确认设备 → 点运行」这一整套动作：**一个面板看设备、编译、安装、启动、投屏、看日志**。
+**English** | [中文](README.zh-CN.md)
 
-不绑定任何具体项目：Gradle 工程根目录、adb、Android SDK、JDK、模块、包名、APK 路径都会自动探测，只有探测不到时才需要改设置项。
+Run, inspect and mirror your Android app without leaving VS Code. One sidebar panel handles **device selection, build, install, launch, screen mirroring and logs** — replacing the "switch to Android Studio → confirm the device → hit Run" loop.
 
-- 扩展 ID：`notto-work.android-device-runner`
-- 最低 VSCode：1.70
-- 支持 macOS / Windows / Linux
+It is not tied to any particular project. Gradle root, `adb`, Android SDK, JDK, module, application ID, flavor and APK path are all auto-detected; you only touch the settings when detection fails.
 
-## 安装
+- Extension ID: `notto-work.android-device-runner`
+- Requires VS Code 1.70 or newer
+- macOS / Windows / Linux
 
-已发布到 VS Code Marketplace，在编辑器扩展面板搜 **Android Device Runner** 即可，或命令行：
+## Install
+
+Available on the VS Code Marketplace — search for **Android Device Runner** in the Extensions view, or from the command line:
 
 ```bash
 code --install-extension notto-work.android-device-runner
 ```
 
-也可以从 [Releases](https://github.com/menggod/android-runner/releases) 下载 `.vsix` 离线安装：
+Offline install: download the `.vsix` from [Releases](https://github.com/menggod/android-runner/releases) and run:
 
 ```bash
-code --install-extension android-device-runner-<版本>.vsix
+code --install-extension android-device-runner-<version>.vsix
 ```
 
-或在 VSCode 里：`扩展` → 右上角 `...` → **从 VSIX 安装** → 选择文件 → 执行 `Developer: Reload Window`。
+Or in VS Code: `Extensions` → `...` → **Install from VSIX** → pick the file → `Developer: Reload Window`.
 
-## 界面
+## The panel
 
-安装后左侧活动栏会多一个 Android Runner 图标，点开即用，不需要任何快捷键。
+After installing, an icon appears in the activity bar. Click it — no keyboard shortcut needed.
 
 ```text
-┌──────────────────────────────┐
-│ N▶  Android Runner         ⟳ │
-│     by menggod              │
-│                              │
-│ 目标设备          2 台已连接 │
-│ ┌──────────────────────────┐ │
-│ │ 设备型号               ▾ │ │
-│ │ 真机 / Android 15        │ │
-│ │ 序列号        ● 应用运行中│ │
-│ └──────────────────────────┘ │
-│ 模块 [app ▾]  变体 [Debug ▾] │
-│ 渠道 [official ▾]            │
-│ work.notto.android           │
-│       ▶ 运行到设备           │
-│       编译 → 安装 → 启动      │
-│                              │
-│ 常用操作            构建输出 │
-│  编译       │ 安装 APK       │
-│  重启应用   │ 设备日志       │
-│  停止应用   │ 投屏           │
-│  环境自检                    │
-│ ✓ 编译 → ✓ 安装 → ✓ 启动    │
-│ 已安装并启动           13 秒 │
-│ app-debug.apk        17.5 MB │
-│ ▸ 构建环境            已识别 │
-│ ▸ 应用管理                   │
-│ menggod              v1.5.0 │
-└──────────────────────────────┘
+┌──────────────────────────────────┐
+│ N▶  Android Device Runner     ⟳  │
+│     by menggod                   │
+│                                  │
+│ Target device       2 connected  │
+│ ┌──────────────────────────────┐ │
+│ │ Pixel 8                    ▾ │ │
+│ │ Physical · Android 15        │ │
+│ │ serial         ● app running │ │
+│ └──────────────────────────────┘ │
+│ Module [app ▾]  Variant [Debug ▾]│
+│ Flavor [official ▾]              │
+│ work.notto.android               │
+│        ▶ Run on device           │
+│        build → install → launch  │
+│                                  │
+│ Actions             Build log    │
+│  Build      │ Install APK        │
+│  Restart    │ Logcat             │
+│  Stop       │ Mirror             │
+│  Doctor                          │
+│ ✓ build → ✓ install → ✓ launch   │
+│ Installed and launched     13 s  │
+│ app-debug.apk            17.5 MB │
+│ ▸ Build environment    detected  │
+│ ▸ App management                 │
+│ menggod                  v1.6.2  │
+└──────────────────────────────────┘
 ```
 
-界面跟随 VS Code 主题，支持浅色、深色、高对比度主题和窄侧栏。活动栏使用「N + 运行箭头」单色图标，扩展主图标使用相同图形的品牌彩色版本。
+The panel follows the VS Code theme (light, dark, high contrast) and works in a narrow sidebar. The activity-bar icon is a monochrome "N + play arrow"; the extension icon is the same mark in brand colors.
 
-- 面板内直接选择应用模块、渠道（`productFlavors`）与 Debug / Release，配置写入当前工作区文件夹。下方同步显示实际 Gradle 任务与包名；当前已有的自定义变体也会保留在下拉框中。
-- 模块从 settings.gradle(.kts) 与应用 build.gradle(.kts) 静态识别，支持常见嵌套模块和 projectDir 映射；通过自定义 Gradle 插件动态生成的模块，请在扩展设置中指定。
-- 若显式固定了 Gradle 任务、APK 路径或包名，面板会说明固定项并锁定配置切换，提供设置入口，避免选择与实际执行内容不一致。
-- 点击设备卡片选择设备；支持键盘 Tab / Enter 操作，Esc 收起列表。
-- 「构建环境」集中展示 SDK、JDK、Gradle、任务、包名和 APK；长路径悬停可查看完整内容，也可直接打开扩展设置。
-- 「应用管理」折叠收纳清数据与卸载，执行前仍会弹出原有确认框。
-- 折叠状态会保留；运行任务按真实命令显示编译、安装、启动阶段和各阶段耗时，失败或取消会停在对应阶段并提供详细输出入口。进行中锁定配置与重复操作，不推测完成百分比。
-- APK 区展示文件名、文件时间和大小，悬停查看完整路径；单独安装成功后可直接启动应用。
+- Pick module, flavor (`productFlavors`) and Debug/Release right in the panel; the choice is written to the current workspace folder. The resolved Gradle task and application ID are shown underneath. Custom variants already present are kept in the dropdown.
+- Modules are detected statically from `settings.gradle(.kts)` and the app's `build.gradle(.kts)`, including nested modules and `projectDir` mappings. Modules generated by custom Gradle plugins must be set in the settings.
+- If a Gradle task, APK path or application ID is pinned explicitly, the panel says so and locks the related pickers, offering a link to the setting — the UI never disagrees with what actually runs.
+- Click a device card to switch devices; `Tab` / `Enter` work, `Esc` collapses the list.
+- **Build environment** collects SDK, JDK, Gradle, task, application ID and APK in one place. Long paths show in full on hover, and the extension settings are one click away.
+- **App management** folds away *Clear data* and *Uninstall*; both still ask for confirmation.
+- Fold states are remembered. A run task shows build / install / launch stages with per-stage timing — it never guesses a percentage, and on failure or cancel it stops at the failing stage and links to the full output. Configuration and duplicate actions are locked while a run is in flight.
+- The APK block shows file name, build time and size (full path on hover). After a standalone install you can launch straight from there.
 
-### 按钮说明
+### Buttons
 
-| 按钮 | 行为 |
+| Button | What it does |
 |---|---|
-| 运行到设备 | 编译 → 安装（保留数据）→ 启动 |
-| 停止 | `am force-stop` 当前应用 |
-| 重启 | 先停应用再冷启动，不重新编译 |
-| 编译 | 只跑 Gradle 任务，不需要连接设备 |
-| 清理重建 | 先清掉构建缓存残留再编译，修 `defined multiple times` 这类增量缓存问题 |
-| 日志 | 新开终端跑 logcat（默认只过滤本应用进程） |
-| 投屏 | 用 scrcpy 打开手机实时画面窗口，可用鼠标键盘操作（需先安装 scrcpy） |
-| 安装 | 用已有 APK 重装，不重新编译 |
-| 卸载 | **弹确认框**，卸载后设备上的应用数据一并清除 |
-| 清数据 | **弹确认框**，执行 `pm clear`，登录态等本地数据会丢失 |
-| 自检 | 在输出面板打印 SDK / JDK / adb / Gradle / 设备 / AVD 的完整探测结果 |
-| 构建输出 | 打开 Android Runner 输出面板 |
-| 取消 | 编译中才出现，终止当前 Gradle 进程 |
+| Run on device | build → install (keeps app data) → launch |
+| Stop | `am force-stop` the app |
+| Restart | force-stop then cold start, no rebuild |
+| Build | Gradle task only — works with no device connected |
+| Clean & rebuild | clear stale build caches first, fixes `defined multiple times` style incremental-cache errors |
+| Logcat | open a terminal running `logcat`, filtered to this app's process |
+| Mirror | open a live device window via scrcpy, controllable with mouse and keyboard (requires scrcpy) |
+| Install | reinstall the existing APK, no rebuild |
+| Uninstall | **confirmation dialog** — removes the app and all its data |
+| Clear data | **confirmation dialog** — runs `pm clear`, wipes login state and local data |
+| Doctor | print full SDK / JDK / adb / Gradle / device / AVD detection results to the output panel |
+| Build log | open the Android Device Runner output panel |
+| Cancel | appears while building, kills the running Gradle process |
 
-### 设备区
+### Device area
 
-- 显示真实型号、序列号、Android 版本、真机/模拟器，以及应用是否正在运行。
-- 点击卡片展开完整列表：已连接设备、未授权/离线设备、本机已创建的 AVD 模拟器。
-- 设备选择按工程根目录保存在 VS Code workspaceState，重载后继续使用；目标断开时不会自动切到另一台设备，重连后恢复选择。
-- 选中 AVD 会启动或复用同名模拟器，面板显示等待状态；同时校验 AVD 名称与 Android `sys.boot_completed=1` 后切换目标，不会误选等待期间新接入的 USB 设备。最多等待 180 秒，可在 VS Code 进度通知中取消等待。
+- Shows real model, serial, Android version, physical vs. emulator, and whether the app is running.
+- Click the card for the full list: connected devices, unauthorized/offline devices, and locally created AVDs.
+- The selection is stored per Gradle root in the VS Code `workspaceState` and survives a reload. If the target disconnects, the extension does **not** silently switch to another device — it restores your choice on reconnect.
+- Selecting an AVD starts it or reuses an emulator with the same name, with a progress state in the panel. The target is switched only after the AVD name and Android's `sys.boot_completed=1` both check out, so a USB device plugged in mid-wait is never picked by mistake. Waits up to 180 s and can be cancelled from the VS Code progress notification.
 
-## 投屏
+## Screen mirroring
 
-面板「投屏」按钮会在电脑上显示手机画面并可直接操作：点击、滑动、滚轮、常用按键。等价命令：`Android: 投屏到电脑 (scrcpy)`；内嵌面板单独用命令 `Android: 投屏（内嵌面板 · 实验）` 触发。
+The **Mirror** button shows the phone screen on your computer and lets you drive it: tap, swipe, scroll wheel, common keys. Equivalent command: `Android: Mirror to computer (scrcpy)`; the embedded panel has its own command `Android: Mirror (embedded panel · experimental)`.
 
-两种模式，由 `androidRunner.mirrorMode` 控制：
+Two modes, controlled by `androidRunner.mirrorMode`:
 
-| 模式 | 依赖 | 说明 |
+| Mode | Requires | Notes |
 |---|---|---|
-| `window`（默认） | 需本机安装 scrcpy | 外部 scrcpy 窗口，与 Android Studio 的设备镜像同为 scrcpy 内核；画质、延迟、音频最好，最稳 |
-| `panel` | 无 | 画面嵌在 VSCode 面板里的实验路径，扩展自带 scrcpy server，零安装 |
-| `auto` | — | 优先内嵌，解码不可用时自动回退到外部窗口 |
+| `window` (default) | scrcpy installed locally | External scrcpy window — same engine as Android Studio's device mirroring. Best quality, latency and audio; most stable. |
+| `panel` | nothing | Experimental: the screen is embedded in a VS Code panel. The extension ships its own scrcpy server, so zero install. |
+| `auto` | — | Try embedded first, fall back to the external window when decoding is unavailable. |
 
-### 内嵌模式（panel）
+### Panel mode
 
-- **零安装（实验）**：`bin/scrcpy-server` 随插件分发，投屏时自动推送到设备并启动，不依赖本机安装 scrcpy。该路径仍在打磨，画面异常时把 `androidRunner.mirrorMode` 切回 `window` 即可。
-- 用 WebCodecs 硬解 H.264；解码器的 codec 参数从码流 SPS 推导，不同机型的 profile / level 都适配，不硬编码。
-- 暂不支持音频、剪贴板同步和文件拖拽；画面延迟略高于原生 scrcpy。
-- 侧栏隐藏或面板切走时自动暂停解码，回来时重新请求关键帧。
+- **Zero install (experimental)**: `bin/scrcpy-server` ships with the extension, is pushed to the device and started on demand — no local scrcpy needed. This path is still being polished; if the picture misbehaves, set `androidRunner.mirrorMode` back to `window`.
+- Uses WebCodecs to hardware-decode H.264. Codec parameters are derived from the stream's SPS, so profile/level differences between devices just work — nothing is hard-coded.
+- No audio, clipboard sync or file drag-and-drop yet, and latency is slightly higher than native scrcpy.
+- Decoding pauses when the sidebar is hidden or the panel loses focus, and re-requests a keyframe on return.
 
-### 外部窗口模式（window）
+### Window mode
 
-- 依赖开源工具 [scrcpy](https://github.com/Genymobile/scrcpy)，需要单独安装：
-  - macOS：`brew install scrcpy`
-  - Windows：`winget install --id Genymobile.scrcpy -e`
-  - Ubuntu：`sudo apt install scrcpy`
+- Requires the open-source [scrcpy](https://github.com/Genymobile/scrcpy):
+  - macOS: `brew install scrcpy`
+  - Windows: `winget install --id Genymobile.scrcpy -e`
+  - Ubuntu: `sudo apt install scrcpy`
 
-  未安装时点击「投屏」会提示安装命令，可直接复制到终端执行，无需查文档。
-- 找不到 scrcpy 时按「设置项 → `PATH` → Homebrew / 常见安装目录」顺序探测；装在非常规位置时用 `androidRunner.scrcpyPath` 指定。
-- 启动参数为 `-s <序列号> --window-title <型号 (序列号)>` + `androidRunner.scrcpyArgs`（默认 `--stay-awake`，投屏期间保持设备唤醒；改成空数组即用 scrcpy 默认行为）。
-- 插件探测到的 adb 路径会通过 `ADB` 环境变量传给 scrcpy，SDK 不在默认位置也能用。
-- 每台设备只开一个窗口，重复点击会提示已打开；关闭窗口即可释放。
+  If it is missing, clicking **Mirror** shows the install command ready to copy — no need to look it up.
+- Detection order: the setting → `PATH` → Homebrew / common install locations. Use `androidRunner.scrcpyPath` for unusual locations.
+- Launch arguments: `-s <serial> --window-title <model (serial)>` plus `androidRunner.scrcpyArgs` (defaults to `--stay-awake`; set it to an empty array for scrcpy's own default).
+- The `adb` path detected by the extension is passed to scrcpy through the `ADB` environment variable, so a non-default SDK location still works.
+- One window per device; clicking again reports that it is already open. Closing the window releases it.
 
-## 多渠道工程（productFlavors）
+## Product flavors
 
-原则是「总能跑起来」：识别有歧义时给一个可执行的默认值，而不是把操作禁掉。
+The rule is **"always get something running"**: when detection is ambiguous, pick an executable default instead of disabling the action.
 
-渠道取值优先级：
+Flavor resolution order:
 
-1. 显式设置（`androidRunner.flavor` 或面板「渠道」输入框）；
-2. 多维度渠道（两个及以上 `flavorDimensions`）→ 组合名无法静态推断，按普通 `assembleDebug` 构建；
-3. 只识别到一个渠道 → 用它；
-4. 识别到 `official` → 用它，其次是 `dev`；
-5. 识别到多个渠道且都没有 `official` / `dev` → 自动取第一个，面板会提示已默认使用哪个。
+1. An explicit setting (`androidRunner.flavor` or the panel's Flavor field);
+2. Multi-dimension flavors (two or more `flavorDimensions`) → the combined name cannot be inferred statically, so build with plain `assembleDebug`;
+3. Exactly one flavor detected → use it;
+4. `official` detected → use it, then `dev`;
+5. Several flavors, none of them `official` / `dev` → take the first one and say so in the panel.
 
-- **识别来源**：模块 `build.gradle(.kts)` 的 `productFlavors { ... }`（支持 `official { }` 与 `create("official")`），以及已构建过的 `build/outputs/apk/<flavor>/` 目录。循环生成的动态渠道在首次构建前无法静态列出，手填一次即可——选择按工程写入工作区设置。
-- **任务名**：`assemble<Flavor><Variant>`，如 `assembleOfficialDebug`、`assembleBaiduDebug`、`assemble_360Debug`（下划线保留，不做清洗）。
-- **APK 定位**：指定渠道后只在 `outputs/apk/<flavor>/<variant>/` 及其子目录里找，**不会**回退到无渠道的 `outputs/apk/debug`——那是旧包，装上会掩盖真实的定位失败。多维度构建时会接受任一以变体名结尾的产物（取最新），保证能装上一个包。
-- **卸载重装**：签名冲突时先用 `pm list packages` 核对设备上的实际包名，`applicationIdSuffix` 的渠道包会卸载正确的那个。
+- **Where flavors come from**: `productFlavors { ... }` in the module's `build.gradle(.kts)` (both `official { }` and `create("official")` styles), plus any already-built `build/outputs/apk/<flavor>/` directory. Dynamic flavors produced in a loop cannot be listed before the first build — type one in once; the choice is saved to the workspace settings.
+- **Task name**: `assemble<Flavor><Variant>`, e.g. `assembleOfficialDebug`, `assembleBaiduDebug`, `assemble_360Debug` (underscores preserved, not sanitized).
+- **APK lookup**: with a flavor set, only `outputs/apk/<flavor>/<variant>/` and its subdirectories are searched — it will **not** fall back to the flavor-less `outputs/apk/debug`, because that is a stale APK and would hide the real failure. Multi-dimension builds accept any artifact whose name ends with the variant (newest wins) so something always installs.
+- **Uninstall/reinstall**: on a signature conflict the actual package name on the device is checked with `pm list packages` first, so `applicationIdSuffix` flavors uninstall the right package.
 
-## 自动探测（正常情况下无需配置）
+## Auto-detection (usually no configuration needed)
 
-| 项 | 探测顺序 |
+| Item | Detection order |
 |---|---|
-| 工程根目录 | 从工作区目录向上最多 6 层寻找 `gradlew` |
-| adb | 设置项 → `local.properties` 的 `sdk.dir` → `ANDROID_HOME` / `ANDROID_SDK_ROOT` → `~/Library/Android/sdk` 等常见目录 → `PATH` |
-| Android SDK | `local.properties` → `ANDROID_HOME` → `ANDROID_SDK_ROOT` → 常见目录 |
-| JAVA_HOME | 设置项 → `.idea/gradle.xml` 的 `gradleJvm`（支持 Android Studio 自带 JBR）→ `JAVA_HOME` → `/usr/libexec/java_home` |
-| 包名 | 设置项 → 匹配当前渠道 + 变体的 APK `output-metadata.json` / `output.json` → `<module>/build.gradle(.kts)` 的 `applicationId` |
-| Gradle 渠道 | 设置项 → `productFlavors` 静态解析 → 已构建产物目录反推 → 都没有则不使用渠道 |
-| Gradle 任务 | 设置项 → `:<module>:assemble<Flavor><Variant>` |
-| APK | 设置项 → 匹配渠道 + 变体的 `output-metadata.json`（优先无过滤的通用 APK）→ `output.json`（AGP 3.x）→ `<module>/build/outputs/apk/<flavor>/<variant>/` 下最新的 apk |
-| 设备 | `adb devices -l`，解析状态、型号、Android 版本、真机/模拟器 |
-| 模拟器 | `<SDK>/emulator -list-avds` |
+| Gradle root | walk up to 6 levels from the workspace looking for `gradlew` |
+| adb | setting → `sdk.dir` in `local.properties` → `ANDROID_HOME` / `ANDROID_SDK_ROOT` → common dirs like `~/Library/Android/sdk` → `PATH` |
+| Android SDK | `local.properties` → `ANDROID_HOME` → `ANDROID_SDK_ROOT` → common dirs |
+| JAVA_HOME | setting → `gradleJvm` in `.idea/gradle.xml` (Android Studio's bundled JBR works) → `JAVA_HOME` → `/usr/libexec/java_home` |
+| Application ID | setting → `output-metadata.json` / `output.json` of the APK matching flavor + variant → `applicationId` in `<module>/build.gradle(.kts)` |
+| Flavor | setting → static `productFlavors` parse → inferred from existing build output → none |
+| Gradle task | setting → `:<module>:assemble<Flavor><Variant>` |
+| APK | setting → `output-metadata.json` for flavor + variant (prefers the unfiltered universal APK) → `output.json` (AGP 3.x) → newest `.apk` under `<module>/build/outputs/apk/<flavor>/<variant>/` |
+| Devices | `adb devices -l`, parsing state, model, Android version, physical vs. emulator |
+| Emulators | `<SDK>/emulator -list-avds` |
 
-额外自动化：
+Extras:
 
-- `gradlew` 缺执行权限时自动 `chmod +x`；
-- 缺 `local.properties` 时按探测到的 SDK 自动生成（该文件通常已在 `.gitignore` 中）；
-- 编译时把 `JAVA_HOME` / `ANDROID_HOME` / `ANDROID_SERIAL` 注入 Gradle 进程，避免与 Android Studio 的环境不一致；
-- **Android 11+ 使用 `adb install --fastdeploy` 增量安装**，只传输 APK 中变化的块（170 MB 的包改几行代码后通常只传几 MB）；失败会自动回退到全量安装；
-- 安装遇到**版本回退**（设备上已装版本更高）时自动用 `adb install -d` 降级安装，应用数据保留，不用卸载重装；完成后侧栏状态区会标明「已降级安装」；
-- 签名不一致时提示并可一键卸载重装；若未识别到包名，提示在设置中指定 `applicationId`，不会静默失败；
-- 工程声明了**多个 `MAIN/LAUNCHER` 入口**（例如 debug 专用调试页）时，自动优先启动非 debug 专用入口，不弹选择框；需要换入口时用命令「Android: 选择启动入口」，选择会被记住，也可恢复自动。
+- `gradlew` missing the execute bit is `chmod +x`-ed automatically;
+- a missing `local.properties` is generated from the detected SDK (that file is normally in `.gitignore`);
+- `JAVA_HOME` / `ANDROID_HOME` / `ANDROID_SERIAL` are injected into the Gradle process so builds match what Android Studio would do;
+- **Android 11+ uses `adb install --fastdeploy`** — only changed blocks are transferred (a 170 MB APK modified a few lines usually pushes a few MB); failures fall back to a full install;
+- a **version downgrade** (device already has a higher `versionCode`) is installed with `adb install -d`, keeping app data instead of forcing an uninstall; the panel reports "installed as downgrade";
+- a signature mismatch prompts for a one-click uninstall/reinstall; if the package name is unknown it tells you to set `applicationId` rather than failing silently;
+- projects with **multiple `MAIN/LAUNCHER` entries** (e.g. a debug-only screen) start the non-debug entry automatically without a picker; use `Android: Choose launch entry` to pick another one — the choice is remembered and can be reset to automatic.
 
-## 设置项
+## Settings
 
-`设置 → Android Runner`，默认值适配通用场景，一般不用改：
+`Settings → Android Device Runner`. Defaults fit typical projects — you rarely need to change anything:
 
-| 设置 | 默认 | 说明 |
+| Setting | Default | Description |
 |---|---|---|
-| `androidRunner.module` | `app` | 构建模块 |
-| `androidRunner.flavor` | 空 | 渠道名（`productFlavors`），留空自动判断 |
+| `androidRunner.module` | `app` | module to build |
+| `androidRunner.flavor` | empty | flavor name (`productFlavors`); empty = auto |
 | `androidRunner.buildVariant` | `debug` | `debug` / `release` |
-| `androidRunner.gradleTask` | 空 | 留空自动为 `:<module>:assemble<Flavor><Variant>` |
-| `androidRunner.extraGradleArgs` | `[]` | 追加参数，如 `["-Papi_env=prod"]` |
-| `androidRunner.cleanScope` | `stale` | 清理范围：`stale`（transforms/dex 缓存）/ `intermediates` / `gradle`（`gradlew clean`） |
-| `androidRunner.apkPath` | 空 | 留空自动查找 |
-| `androidRunner.applicationId` | 空 | 留空自动读取 |
-| `androidRunner.launchActivity` | 空 | 启动入口 Activity；留空自动：多入口时优先非 debug 专用入口，不弹框 |
-| `androidRunner.adbPath` | 空 | 留空自动探测 |
-| `androidRunner.scrcpyPath` | 空 | 投屏用的 scrcpy 路径，留空自动探测 |
-| `androidRunner.scrcpyArgs` | `["--stay-awake"]` | 追加给 scrcpy 的参数 |
-| `androidRunner.mirrorMode` | `window` | `window`（外部 scrcpy 窗口，推荐）/ `panel`（内嵌，实验性）/ `auto` |
-| `androidRunner.javaHome` | 空 | 留空自动探测 |
-| `androidRunner.autoCreateLocalProperties` | `true` | 缺 `local.properties` 时自动生成 |
-| `androidRunner.pollIntervalMs` | `10000` | 面板与状态栏的设备刷新间隔（3–60 秒） |
+| `androidRunner.gradleTask` | empty | empty = `:<module>:assemble<Flavor><Variant>` |
+| `androidRunner.extraGradleArgs` | `[]` | extra arguments, e.g. `["-Papi_env=prod"]` |
+| `androidRunner.cleanScope` | `stale` | clean scope: `stale` (transforms/dex caches) / `intermediates` / `gradle` (`gradlew clean`) |
+| `androidRunner.apkPath` | empty | empty = auto |
+| `androidRunner.applicationId` | empty | empty = auto |
+| `androidRunner.launchActivity` | empty | launch Activity; empty = auto (prefers the non-debug entry when there are several, no picker) |
+| `androidRunner.adbPath` | empty | empty = auto |
+| `androidRunner.scrcpyPath` | empty | scrcpy path for mirroring; empty = auto |
+| `androidRunner.scrcpyArgs` | `["--stay-awake"]` | extra arguments passed to scrcpy |
+| `androidRunner.mirrorMode` | `window` | `window` (external scrcpy window, recommended) / `panel` (embedded, experimental) / `auto` |
+| `androidRunner.javaHome` | empty | empty = auto |
+| `androidRunner.autoCreateLocalProperties` | `true` | generate `local.properties` when missing |
+| `androidRunner.pollIntervalMs` | `10000` | device refresh interval for the panel and status bar (3–60 s) |
 
-## 命令面板
+## Commands
 
-面板按钮都有对应的命令，需要时可在命令面板执行：`Android: 运行到设备`、`Android: 仅编译`、`Android: 清理缓存并重新编译`、`Android: 运行环境自检` 等。多入口工程可用 `Android: 选择启动入口（多入口工程）` 指定「运行到设备」时打开的页面。投屏另有 `Android: 投屏到电脑 (scrcpy)`（外部窗口）与 `Android: 投屏（内嵌面板 · 实验）`。**没有绑定任何快捷键。**
+Every panel button has a command: `Android: Run on device`, `Android: Build only`, `Android: Clean build caches and rebuild`, `Android: Run environment check`, and so on. Multi-entry projects can use `Android: Choose launch entry (multi-entry project)` to decide which screen opens. Mirroring has `Android: Mirror to computer (scrcpy)` (external window) and `Android: Mirror (embedded panel · experimental)`. **No keyboard shortcuts are bound.**
 
-## 隐私与权限
+## Privacy and permissions
 
-**不联网。** 扩展不发起任何网络请求，不收集、不上报任何数据，也没有遥测。所有逻辑都在本机通过 `adb` 和项目自带的 `gradlew` 完成。
+**No network access.** The extension makes no outbound requests, collects nothing, reports nothing, and has no telemetry. Everything runs locally through `adb` and the project's own `gradlew`.
 
-**只读的文件**（用于自动探测）：
+**Files read** (for auto-detection):
 
-- `local.properties`、`.idea/gradle.xml` —— SDK 路径与 Gradle JDK
-- `settings.gradle(.kts)`、`build.gradle(.kts)` —— 模块、变体、包名
-- `gradle/wrapper/gradle-wrapper.properties` —— Gradle 版本
-- `build/outputs/apk/**` —— 定位产物 APK
+- `local.properties`, `.idea/gradle.xml` — SDK path and Gradle JDK
+- `settings.gradle(.kts)`, `build.gradle(.kts)` — modules, variants, application ID
+- `gradle/wrapper/gradle-wrapper.properties` — Gradle version
+- `build/outputs/apk/**` — locating the built APK
 
-**会修改的文件**，仅两处：
+**Files modified** — only two cases:
 
-- `gradlew` 缺少执行权限时补 `chmod +x`
-- 缺少 `local.properties` 时写入 `sdk.dir`（可用 `androidRunner.autoCreateLocalProperties` 关闭；该文件通常已在 `.gitignore` 中）
+- `chmod +x` on `gradlew` when the execute bit is missing
+- writing `sdk.dir` into a missing `local.properties` (disable with `androidRunner.autoCreateLocalProperties`; that file is normally git-ignored)
 
-**会执行的外部命令**：项目自带的 `gradlew`，SDK 中的 `adb` 与 `emulator`。投屏时还会执行本机安装的 `scrcpy`（`window` 模式）；`panel` 模式不依赖本机 scrcpy，而是把扩展自带的 `bin/scrcpy-server` 推送到设备并在设备上运行。
+**External commands executed**: the project's `gradlew`, plus `adb` and `emulator` from the SDK. Mirroring additionally runs a locally installed `scrcpy` (`window` mode); `panel` mode does not need local scrcpy — it pushes the bundled `bin/scrcpy-server` to the device and runs it there.
 
-**会修改的设备状态**：安装、启动、停止应用；投屏会把 `scrcpy-server` 写入设备的 `/data/local/tmp/` 并启动该进程，关闭投屏时结束该进程并移除端口转发；「清数据」与「卸载」属于破坏性操作，执行前一律弹确认框。
+**Device state changed**: installing, starting and stopping the app. Mirroring writes `scrcpy-server` into the device's `/data/local/tmp/` and starts that process; closing the mirror stops the process and removes the port forward. *Clear data* and *Uninstall* are destructive and always require confirmation.
 
-## 常见问题
+## FAQ
 
-- **面板显示「未连接设备」**：会区分「未检测到设备」「未授权（请在手机上点允许 USB 调试）」「offline（拔插 USB 或 `adb kill-server`）」。
-- **编译失败**：输出面板「Android Runner」有完整 Gradle 日志，报错行可直接点击跳转。
-- **报 `Type xxx is defined multiple times` / `Duplicate class`**：不是依赖写错，通常是增量构建缓存残留——AGP 的 Transform 输出目录只追加不清理，依赖版本变化后同一个类的两份历史产物会一起进入 dex 合并。点「清理重建」即可（默认只清 `transforms`/`dex` 这些缓存，比全量 clean 快得多）。插件识别到这类报错时会直接在失败提示里给出「清理缓存并重试」。
-- **和 Android Studio 同时构建**：两边共用 `~/.gradle` 的 daemon，通常没问题；卡住时点「取消编译」。
-- **改完代码没有生效**：确认设备区是目标设备；安装日志会打印所用 APK 的构建时间与大小。
+- **Panel says "No device connected"** — it distinguishes "no device detected", "connected but unauthorized (tap Allow USB debugging on the phone)" and "offline (replug the USB cable or run `adb kill-server`)".
+- **Build fails** — the *Android Device Runner* output panel has the full Gradle log; error lines are clickable.
+- **`Type xxx is defined multiple times` / `Duplicate class`** — this is rarely a dependency mistake. It is usually stale incremental build output: AGP's transform directories are append-only, so after a dependency version change two historical copies of the same class both reach dex merging. Click **Clean & rebuild** (it clears only `transforms`/`dex` caches by default, far faster than a full clean). When the extension recognizes this error it offers "clean and retry" right in the failure message.
+- **Building while Android Studio is open** — both share the `~/.gradle` daemon, which is normally fine; if it hangs, click **Cancel**.
+- **My change did not take effect** — check that the target device is the one you expected; the install log prints the build time and size of the APK that was installed.
 
-## 开发与打包
+## Development
 
 ```bash
-npm test                # 运行状态与宿主逻辑回归检查
-bash build.sh            # 只打包，输出 android-device-runner-<版本>.vsix
-bash build.sh --install  # 打包并覆盖安装到本机 VSCode
+npm test                # state and host logic regression checks
+bash build.sh            # package only → android-device-runner-<version>.vsix
+bash build.sh --install  # package and install over the local VS Code
 ```
 
-改完源码执行上面命令，再 `Developer: Reload Window` 生效。
+After changing the source, run the above and then `Developer: Reload Window`.
 
-文件结构：
+File layout:
 
 ```
-extension.js    主逻辑（环境探测、设备、编译、安装、启动、投屏入口）
-webview.js      侧边栏容器与 HTML 外壳
-operation.js    实际命令阶段、结果与耗时
-project-info.js 模块、渠道、APK 元信息探测
-mirror.js       外部 scrcpy 窗口的探测与启动
-mirror/         内嵌投屏（scrcpy 协议、控制消息、H.264 参数、面板）
-media/view.js   面板前端交互
-media/view.css  面板样式（跟随 VSCode 主题）
-media/mirror-player.js  内嵌投屏的 WebCodecs 渲染与输入
-media/mirror.css        内嵌投屏样式
-media/icons.js  共用线性图标
-media/icon.svg  活动栏 N + 运行箭头图标
-media/brand-icon.svg  扩展主图标矢量源文件
-bin/            scrcpy-server 及其 Apache 2.0 许可证
-test/           状态、协议与宿主回归检查
-icon.png        扩展主图标（128 × 128）
-LICENSE         MIT 许可证
+extension.js    main logic (environment detection, devices, build, install, launch, mirror entry)
+webview.js      sidebar container and HTML shell
+operation.js    actual command stages, results and timing
+project-info.js module, flavor and APK metadata detection
+mirror.js       external scrcpy window detection and launch
+mirror/         embedded mirroring (scrcpy protocol, control messages, H.264 params, panel)
+media/view.js   panel UI interaction
+media/view.css  panel styles (follows the VS Code theme)
+media/mirror-player.js  WebCodecs rendering and input for the embedded mirror
+media/mirror.css        embedded mirror styles
+media/icons.js  shared line icons
+media/icon.svg  activity bar "N + play" icon
+media/brand-icon.svg   vector source for the extension icon
+bin/            scrcpy-server and its Apache 2.0 license
+test/           state, protocol and host regression checks
+icon.png        extension icon (128 × 128)
+LICENSE         MIT license
 ```
 
-## 许可证
+## License
 
-MIT © menggod（完整文本见扩展包内 `LICENSE` 文件）
+MIT © menggod — full text in the `LICENSE` file inside the package.
 
-## 第三方组件
+## Third-party components
 
-- [scrcpy](https://github.com/Genymobile/scrcpy) — Apache License 2.0。扩展包内的 `bin/scrcpy-server`（v5.0.1）是它的 Android 端服务端，用于投屏；许可证全文见 `bin/scrcpy-server.LICENSE`。凡是使用了投屏功能，就会把该文件推送到设备并在设备上运行。
+- [scrcpy](https://github.com/Genymobile/scrcpy) — Apache License 2.0. `bin/scrcpy-server` (v5.0.1) bundled with the extension is its Android-side server used for mirroring; the full license is in `bin/scrcpy-server.LICENSE`. Using the mirror feature pushes that file to the device and runs it there.
 
-发布到 VSCode Marketplace 时，把 `package.json` 与 `build.sh` 里的 `publisher` 换成自己已注册的发布者 ID。
+When publishing to the VS Code Marketplace, replace `publisher` in `package.json` and `build.sh` with your own registered publisher ID.

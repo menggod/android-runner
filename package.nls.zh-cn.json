@@ -1,0 +1,17 @@
+{
+  "command.run": "Android: 运行到设备（编译 + 安装 + 启动）",
+  "command.selectDevice": "Android: 选择 / 刷新设备",
+  "command.doctor": "Android: 运行环境自检",
+  "command.buildOnly": "Android: 仅编译",
+  "command.cleanBuild": "Android: 清理缓存并重新编译",
+  "command.installOnly": "Android: 仅安装 APK",
+  "command.launchOnly": "Android: 仅启动 App",
+  "command.chooseLaunchEntry": "Android: 选择启动入口（多入口工程）",
+  "command.logcat": "Android: 查看设备日志 (logcat)",
+  "command.mirror": "Android: 投屏到电脑 (scrcpy)",
+  "command.mirrorPanel": "Android: 投屏（内嵌面板 · 实验）",
+  "command.showOutput": "Android: 显示输出面板",
+  "command.cancel": "Android: 取消当前编译",
+  "command.showPanel": "Android: 打开侧边栏面板",
+  "command.refresh": "Android: 刷新设备与环境"
+}

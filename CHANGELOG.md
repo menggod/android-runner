@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0
+
+Internationalization — the extension is now usable by people who don't read Chinese:
+
+- `description` and `README.md` are in English (the marketplace listing is what non-Chinese users see first); the full Chinese documentation is kept as `README.zh-CN.md`
+- Command titles are localized the official VS Code way: `package.nls.json` (English) / `package.nls.zh-cn.json` (Chinese). The palette shows Chinese on a Chinese VS Code and English everywhere else — no code changes involved
+- Configuration descriptions and enum descriptions rewritten in English (VS Code does not support l10n for configuration contributions, so English is the single source)
+- Sidebar view name changed from 运行 to Runner
+
+中文说明：插件已国际化。市场页描述与 README 改为英文（面向海外用户），完整中文文档保留在 `README.zh-CN.md`；命令标题按 VS Code 界面语言自动切换中英文。
+
 ## 1.6.2
 
 - 修复多 `MAIN/LAUNCHER` 入口的工程「装完启动不起来」：系统 `resolve-activity` 会返回 `com.android.intentresolver/.ResolverActivity`，旧实现直接 `am start` 它只会拉起系统选择器，应用实际没被打开。改为用 `query-activities` 解析全部入口，并拒绝启动系统选择器

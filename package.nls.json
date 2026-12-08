@@ -1,0 +1,17 @@
+{
+  "command.run": "Android: Run on device (build + install + launch)",
+  "command.selectDevice": "Android: Select / refresh device",
+  "command.doctor": "Android: Run environment check",
+  "command.buildOnly": "Android: Build only",
+  "command.cleanBuild": "Android: Clean build caches and rebuild",
+  "command.installOnly": "Android: Install APK only",
+  "command.launchOnly": "Android: Launch app only",
+  "command.chooseLaunchEntry": "Android: Choose launch entry (multi-entry project)",
+  "command.logcat": "Android: Show device logs (logcat)",
+  "command.mirror": "Android: Mirror to computer (scrcpy)",
+  "command.mirrorPanel": "Android: Mirror (embedded panel, experimental)",
+  "command.showOutput": "Android: Show output panel",
+  "command.cancel": "Android: Cancel current build",
+  "command.showPanel": "Android: Open sidebar panel",
+  "command.refresh": "Android: Refresh devices and environment"
+}

@@ -6,3 +6,4 @@ build.sh
 test/**
 .github/**
 .gitignore
+README.zh-CN.md

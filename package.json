@@ -2,8 +2,8 @@
   "name": "android-device-runner",
   "author": "menggod",
   "displayName": "Android Device Runner",
-  "description": "在 VSCode 内一键检查设备、自动探测编译环境、编译、安装、启动 Android App 并投屏操作，替代切到 Android Studio 点运行",
-  "version": "1.6.2",
+  "description": "Check devices, build, install, launch and mirror your Android app from a single VS Code sidebar panel - no switching to Android Studio.",
+  "version": "1.7.0",
   "publisher": "notto-work",
   "engines": {
     "vscode": "^1.70.0"
@@ -20,77 +20,77 @@
     "commands": [
       {
         "command": "androidRunner.run",
-        "title": "Android: 运行到设备（编译 + 安装 + 启动）",
+        "title": "%command.run%",
         "icon": "$(play)"
       },
       {
         "command": "androidRunner.selectDevice",
-        "title": "Android: 选择 / 刷新设备",
+        "title": "%command.selectDevice%",
         "icon": "$(device-mobile)"
       },
       {
         "command": "androidRunner.doctor",
-        "title": "Android: 运行环境自检",
+        "title": "%command.doctor%",
         "icon": "$(checklist)"
       },
       {
         "command": "androidRunner.buildOnly",
-        "title": "Android: 仅编译",
+        "title": "%command.buildOnly%",
         "icon": "$(tools)"
       },
       {
         "command": "androidRunner.cleanBuild",
-        "title": "Android: 清理缓存并重新编译",
+        "title": "%command.cleanBuild%",
         "icon": "$(clear-all)"
       },
       {
         "command": "androidRunner.installOnly",
-        "title": "Android: 仅安装 APK",
+        "title": "%command.installOnly%",
         "icon": "$(cloud-download)"
       },
       {
         "command": "androidRunner.launchOnly",
-        "title": "Android: 仅启动 App",
+        "title": "%command.launchOnly%",
         "icon": "$(rocket)"
       },
       {
         "command": "androidRunner.chooseLaunchEntry",
-        "title": "Android: 选择启动入口（多入口工程）",
+        "title": "%command.chooseLaunchEntry%",
         "icon": "$(list-selection)"
       },
       {
         "command": "androidRunner.logcat",
-        "title": "Android: 查看设备日志 (logcat)",
+        "title": "%command.logcat%",
         "icon": "$(output)"
       },
       {
         "command": "androidRunner.mirror",
-        "title": "Android: 投屏到电脑 (scrcpy)",
+        "title": "%command.mirror%",
         "icon": "$(device-camera-video)"
       },
       {
         "command": "androidRunner.mirrorPanel",
-        "title": "Android: 投屏（内嵌面板 · 实验）",
+        "title": "%command.mirrorPanel%",
         "icon": "$(device-camera-video)"
       },
       {
         "command": "androidRunner.showOutput",
-        "title": "Android: 显示输出面板",
+        "title": "%command.showOutput%",
         "icon": "$(terminal)"
       },
       {
         "command": "androidRunner.cancel",
-        "title": "Android: 取消当前编译",
+        "title": "%command.cancel%",
         "icon": "$(debug-stop)"
       },
       {
         "command": "androidRunner.showPanel",
-        "title": "Android: 打开侧边栏面板",
+        "title": "%command.showPanel%",
         "icon": "$(window)"
       },
       {
         "command": "androidRunner.refresh",
-        "title": "Android: 刷新设备与环境",
+        "title": "%command.refresh%",
         "icon": "$(refresh)"
       }
     ],
@@ -100,22 +100,22 @@
         "androidRunner.module": {
           "type": "string",
           "default": "app",
-          "markdownDescription": "要构建的 Gradle 模块名。默认 `app`。"
+          "markdownDescription": "Gradle module to build. Defaults to `app`."
         },
         "androidRunner.flavor": {
           "type": "string",
           "default": "",
-          "markdownDescription": "多渠道工程的渠道（`productFlavors`）名，例如 `official`、`baidu`。留空时自动判断：只识别到一个渠道就用它，否则优先 `official`，其次 `dev`，再否则取第一个；多维度渠道（两个及以上 `flavorDimensions`）按普通 `assembleDebug` 构建。"
+          "markdownDescription": "Flavor (`productFlavors`) for multi-flavor projects, e.g. `official` or `baidu`. Leave empty to detect automatically: a single flavor is used, otherwise `official` first, then `dev`, then the first one found; multi-dimension flavors (two or more `flavorDimensions`) build with plain `assembleDebug`."
         },
         "androidRunner.buildVariant": {
           "type": "string",
           "default": "debug",
-          "markdownDescription": "构建变体（`debug` / `release`）。与渠道组合为 `assemble<Flavor><Variant>`，例如 `assembleOfficialDebug`。"
+          "markdownDescription": "Build variant (`debug` / `release`). Combined with the flavor into `assemble<Flavor><Variant>`, e.g. `assembleOfficialDebug`."
         },
         "androidRunner.gradleTask": {
           "type": "string",
           "default": "",
-          "markdownDescription": "自定义 Gradle 任务。留空则自动为 `:<module>:assemble<Variant>`。"
+          "markdownDescription": "Custom Gradle task. Leave empty to use `:<module>:assemble<Flavor><Variant>`."
         },
         "androidRunner.extraGradleArgs": {
           "type": "array",
@@ -123,7 +123,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "追加的 Gradle 参数，例如 `-Papi_env=prod`。"
+          "markdownDescription": "Extra Gradle arguments, e.g. `-Papi_env=prod`."
         },
         "androidRunner.cleanScope": {
           "type": "string",
@@ -134,41 +134,41 @@
           ],
           "default": "stale",
           "enumDescriptions": [
-            "只清 `transforms` 与 `dex` 等增量缓存目录（最快，可修掉重复类 / D8 缓存残留）",
-            "清掉 `<module>/build/intermediates` 整个中间产物目录（更彻底，需重跑资源与编译任务）",
-            "执行 `gradlew :<module>:clean`（最彻底，等同 IDE 的 Clean Project）"
+            "Clear `transforms` and `dex` incremental caches only (fastest; fixes duplicate-class / D8 cache leftovers)",
+            "Clear the whole `<module>/build/intermediates` directory (more thorough; resources and compile tasks re-run)",
+            "Run `gradlew :<module>:clean` (most thorough, equivalent to Clean Project in an IDE)"
           ],
-          "markdownDescription": "「清理缓存并重新编译」清理到什么程度。默认 `stale`：AGP 的 Transform 输出目录只追加不清理，依赖版本变化后同一类的两份历史产物会一起进入 dex 合并，导致 `defined multiple times`；只清这些缓存即可修复，且比全量 clean 快得多。"
+          "markdownDescription": "How thoroughly *Clean and rebuild* clears build output. Default `stale` removes only `transforms` / `dex` caches: AGP transform output directories are append-only, so after a dependency change two historical copies of the same class both reach dex merging and cause `Type ... is defined multiple times`. Clearing just those caches fixes it and is far faster than a full clean."
         },
         "androidRunner.apkPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "APK 路径（相对工作区根目录）。留空则自动在 `build/outputs/apk/<variant>/` 下查找最新的 apk。"
+          "markdownDescription": "APK path (relative to the workspace root). Leave empty to take the newest APK under `build/outputs/apk/<flavor>/<variant>/`."
         },
         "androidRunner.applicationId": {
           "type": "string",
           "default": "",
-          "markdownDescription": "应用包名。留空则自动从模块 `build.gradle` 的 `applicationId` 读取。"
+          "markdownDescription": "Application ID. Leave empty to read `applicationId` from the module's `build.gradle`."
         },
         "androidRunner.launchActivity": {
           "type": "string",
           "default": "",
-          "markdownDescription": "启动入口 Activity，可写 `包名/.Activity` 或只写 `.Activity`。留空自动：只有一个入口时直接启动；多个入口时不弹框，优先非 debug 专用入口（`src/debug` 源集里声明的），需要指定时用命令「Android: 选择启动入口」。"
+          "markdownDescription": "Launch Activity as `package/.Activity` or just `.Activity`. Leave empty for automatic: a single entry launches directly; with multiple entries no picker is shown and the non-debug entry (declared under `src/debug`) is preferred. Use *Android: Choose launch entry* to pick another one."
         },
         "androidRunner.adbPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "adb 可执行文件路径。留空则按 `local.properties` → `ANDROID_HOME` → 常见 SDK 目录 → `PATH` 顺序自动探测。"
+          "markdownDescription": "Path to the `adb` executable. Leave empty to detect via `local.properties` -> `ANDROID_HOME` -> common SDK dirs -> `PATH`."
         },
         "androidRunner.javaHome": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Gradle 使用的 `JAVA_HOME`。留空则自动读取 `.idea/gradle.xml` 的 `gradleJvm` 并用 `java_home` 解析；再失败则沿用系统默认。"
+          "markdownDescription": "`JAVA_HOME` used for Gradle. Leave empty to read `gradleJvm` from `.idea/gradle.xml` and resolve it via `java_home`; otherwise the system default is used."
         },
         "androidRunner.scrcpyPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "投屏使用的 `scrcpy` 可执行文件路径。留空则按 `PATH` → Homebrew / 常见安装目录自动探测。未安装时会提示 `brew install scrcpy` 等安装命令。"
+          "markdownDescription": "Path to the `scrcpy` executable used for mirroring. Leave empty to detect via `PATH` -> Homebrew / common install locations. When missing, the install command (e.g. `brew install scrcpy`) is offered."
         },
         "androidRunner.mirrorMode": {
           "type": "string",
@@ -179,29 +179,31 @@
           ],
           "default": "window",
           "enumDescriptions": [
-            "外部 scrcpy 窗口（推荐）：独立窗口，稳定，画质与延迟最佳，需要本机安装 scrcpy",
-            "内嵌面板（实验性）：画面显示在 VSCode 里，零安装，但解码路径仍在打磨",
-            "优先内嵌面板，失败时回退到外部窗口"
+            "External scrcpy window (recommended): standalone window, stable, best quality and latency; requires scrcpy installed",
+            "Embedded panel (experimental): the screen renders inside VS Code with zero install, but the decoding path is still being polished",
+            "Try the embedded panel first, fall back to the external window on failure"
           ],
-          "markdownDescription": "投屏方式。默认 `window`，使用外部 scrcpy 窗口，与 Android Studio 的设备镜像同为 scrcpy 内核，最稳妥。"
+          "markdownDescription": "Mirroring mode. Default `window` opens an external scrcpy window - the same engine as Android Studio device mirroring, and the most stable."
         },
         "androidRunner.scrcpyArgs": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "default": ["--stay-awake"],
-          "markdownDescription": "追加给 `scrcpy` 的参数。默认 `--stay-awake`（投屏时保持设备唤醒）；留空数组即使用 scrcpy 默认行为。"
+          "default": [
+            "--stay-awake"
+          ],
+          "markdownDescription": "Extra arguments passed to `scrcpy`. Defaults to `--stay-awake` (keep the device awake while mirroring); an empty array uses scrcpy's own default."
         },
         "androidRunner.autoCreateLocalProperties": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "编译前若缺少 `local.properties`，自动写入探测到的 `sdk.dir`（该文件已在 .gitignore 中）。"
+          "markdownDescription": "Write the detected `sdk.dir` into `local.properties` when it is missing before building (that file is normally git-ignored)."
         },
         "androidRunner.pollIntervalMs": {
           "type": "number",
           "default": 10000,
-          "markdownDescription": "状态栏设备检测的轮询间隔（毫秒）。"
+          "markdownDescription": "Polling interval in milliseconds for device detection in the panel and status bar."
         }
       }
     },
@@ -219,7 +221,7 @@
         {
           "type": "webview",
           "id": "androidRunner.main",
-          "name": "运行",
+          "name": "Runner",
           "icon": "media/icon.svg"
         }
       ]
